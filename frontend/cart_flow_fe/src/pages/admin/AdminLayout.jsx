@@ -5,7 +5,6 @@ import {
   Users,
   ShieldCheck,
   ShoppingBag,
-  Truck,
   Boxes,
   FolderKanban,
   LogOut,
@@ -65,6 +64,12 @@ export default function AdminLayout() {
 
   const getBreadcrumbs = () => {
     const p = location.pathname;
+    if (p.includes('/admin/orders/')) {
+      return [
+        { label: 'Orders & Fulfillment', to: '/admin/orders' },
+        { label: 'Order Details' },
+      ];
+    }
     if (p.includes('/admin/orders')) return [{ label: 'Orders & Fulfillment' }];
     if (p.includes('/admin/catalog/new')) {
       return [
@@ -92,7 +97,6 @@ export default function AdminLayout() {
       ];
     }
     if (p.includes('/admin/inventory')) return [{ label: 'Inventory' }];
-    if (p.includes('/admin/logistics')) return [{ label: 'Logistics & Shipping' }];
     if (p.includes('/admin/customers/')) {
       return [
         { label: 'Customer Directory', to: '/admin/customers' },
@@ -205,17 +209,6 @@ export default function AdminLayout() {
                 <div className="cf-bo-item-left">
                   <FolderKanban size={16} />
                   <span>Catalog</span>
-                </div>
-              </NavLink>
-
-              <NavLink
-                to="/admin/logistics"
-                title="Logistics & Shipping"
-                className={({ isActive }) => `cf-bo-nav-item ${isActive ? 'is-active' : ''}`}
-              >
-                <div className="cf-bo-item-left">
-                  <Truck size={16} />
-                  <span>Logistics & Shipping</span>
                 </div>
               </NavLink>
 

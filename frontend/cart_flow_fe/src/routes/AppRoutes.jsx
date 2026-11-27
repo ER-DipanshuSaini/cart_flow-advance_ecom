@@ -19,11 +19,11 @@ import ShowcasePage from '../pages/Showcase/ShowcasePage';
 import AdminLayout from '../pages/admin/AdminLayout';
 import AdminOverviewPage from '../pages/admin/AdminOverviewPage';
 import AdminOrdersPage from '../pages/admin/AdminOrdersPage';
+import AdminOrderDetailPage from '../pages/admin/AdminOrderDetailPage';
 import AdminInventoryPage from '../pages/admin/AdminInventoryPage';
 import AdminCatalogPage from '../pages/admin/AdminCatalogPage';
 import AdminCatalogFormPage from '../pages/admin/AdminCatalogFormPage';
 import AdminProductFormPage from '../pages/admin/AdminProductFormPage';
-import AdminLogisticsPage from '../pages/admin/AdminLogisticsPage';
 import AdminCustomersPage from '../pages/admin/AdminCustomersPage';
 import AdminCustomerDetailPage from '../pages/admin/AdminCustomerDetailPage';
 import AdminUsersPage from '../pages/admin/AdminUsersPage';
@@ -60,6 +60,7 @@ export default function AppRoutes() {
         <Route path="overview" element={<AdminOverviewPage />} />
         <Route path="console" element={<Navigate to="/admin/overview" replace />} />
         <Route path="orders" element={<AdminOrdersPage />} />
+        <Route path="orders/:id" element={<AdminOrderDetailPage />} />
         <Route path="inventory" element={<AdminInventoryPage />} />
         <Route path="catalog" element={<AdminCatalogPage />} />
         <Route path="catalog/new" element={<AdminCatalogFormPage />} />
@@ -68,7 +69,7 @@ export default function AppRoutes() {
         <Route path="inventory/new" element={<AdminProductFormPage />} />
         <Route path="inventory/:id" element={<AdminProductFormPage />} />
         <Route path="inventory/:id/edit" element={<AdminProductFormPage />} />
-        <Route path="logistics" element={<AdminLogisticsPage />} />
+        <Route path="logistics" element={<Navigate to="/admin/orders" replace />} />
         <Route path="customers" element={<AdminCustomersPage />} />
         <Route path="customers/:id" element={<AdminCustomerDetailPage />} />
         <Route path="users" element={<AdminUsersPage />} />

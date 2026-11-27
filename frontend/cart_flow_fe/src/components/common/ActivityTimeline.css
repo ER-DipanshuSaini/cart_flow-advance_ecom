@@ -18,8 +18,8 @@
 
 .cf-common-timeline-item {
   position: relative;
-  padding-left: 24px;
-  padding-bottom: 0.95rem;
+  padding-left: 26px;
+  padding-bottom: 1.05rem;
 }
 
 .cf-common-timeline-item:last-child {
@@ -30,7 +30,7 @@
   content: '';
   position: absolute;
   left: 5px;
-  top: 15px;
+  top: 16px;
   bottom: -4px;
   width: 2px;
   background-color: var(--cf-border-subtle);
@@ -44,6 +44,7 @@
   height: 10px;
   border-radius: 50%;
   background-color: var(--cf-accent-primary);
+  box-shadow: 0 0 0 3px var(--cf-bg-surface);
 }
 
 .cf-common-timeline-dot.is-completed,

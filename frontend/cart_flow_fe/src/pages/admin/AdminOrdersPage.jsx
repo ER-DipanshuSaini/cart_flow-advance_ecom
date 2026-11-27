@@ -1,119 +1,204 @@
-import React, { useState } from 'react';
-import { ShoppingBag, Search, Filter, Truck, Check, Eye, Download, CheckCircle2 } from 'lucide-react';
-import { Button, Input, Table, Badge, Card } from '../../components/ui';
+import React, { useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import {
+  ShoppingBag,
+  Search,
+  Truck,
+  Clock,
+  Eye,
+  X,
+  PackageCheck,
+} from 'lucide-react';
+import {
+  Area,
+  AreaChart,
+  CartesianGrid,
+  Cell,
+  Pie,
+  PieChart,
+  ResponsiveContainer,
+  Sector,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
+import {
+  Badge,
+  Button,
+  Card,
+  Input,
+  MetricCard,
+  Select,
+  Table,
+} from '../../components/ui';
+import {
+  ORDER_STATUSES,
+  getOrderStatusMeta,
+  loadAdminOrders,
+  saveAdminOrders,
+} from '../../data/adminOrders';
 import './AdminConsole.css';
 
-const INITIAL_ORDERS = [
-  {
-    id: 'ORD-99418',
-    customer: 'Vikramaditya Roy',
-    items: 'Structured Blazer (1), Riviera Knit (1)',
-    total: '₹8,198',
-    payment: 'Razorpay (UPI)',
-    status: 'In Transit',
-    courier: 'BlueDart Air',
-    date: 'Nov 23, 2026, 4:15 PM',
-  },
-  {
-    id: 'ORD-99417',
-    customer: 'Aarav Singhania',
-    items: 'French Linen Overshirt (2)',
-    total: '₹4,598',
-    payment: 'Prepaid (Cards)',
-    status: 'Processing',
-    courier: 'Delhivery Surface',
-    date: 'Nov 23, 2026, 2:30 PM',
-  },
-  {
-    id: 'ORD-99416',
-    customer: 'Kabir Malhotra',
-    items: 'Suede Tassel Loafers (1)',
-    total: '₹4,499',
-    payment: 'Cash On Delivery',
-    status: 'Confirmed',
-    courier: 'Pending Assignment',
-    date: 'Nov 23, 2026, 11:20 AM',
-  },
-  {
-    id: 'ORD-99415',
-    customer: 'Rohan Mehra',
-    items: 'Gurkha Trousers (1), Crochet Shirt (1)',
-    total: '₹4,698',
-    payment: 'Razorpay (UPI)',
-    status: 'Delivered',
-    courier: 'Delhivery Express',
-    date: 'Nov 21, 2026, 6:00 PM',
-  },
-  {
-    id: 'ORD-99414',
-    customer: 'Devansh Kapur',
-    items: 'Wool Minimalist Overcoat (1)',
-    total: '₹6,499',
-    payment: 'Prepaid (Cards)',
-    status: 'Delivered',
-    courier: 'BlueDart Express',
-    date: 'Nov 20, 2026, 1:10 PM',
-  },
-  {
-    id: 'ORD-99413',
-    customer: 'Tarun Khurana',
-    items: 'Riviera Knit Polo (2)',
-    total: '₹4,398',
-    payment: 'Razorpay (UPI)',
-    status: 'Confirmed',
-    courier: 'Pending Assignment',
-    date: 'Nov 19, 2026, 3:45 PM',
-  },
-  {
-    id: 'ORD-99412',
-    customer: 'Sameer Varma',
-    items: 'Pleated Gurkha Trousers (1)',
-    total: '₹2,699',
-    payment: 'Prepaid (NetBanking)',
-    status: 'Delivered',
-    courier: 'Delhivery Surface',
-    date: 'Nov 18, 2026, 10:15 AM',
-  },
-];
+const RANGE_OPTIONS = ['All', '7D', '1M', '6M', '1Y'];
+
+function RangePills({ value, onChange }) {
+  return (
+    <div className="cf-admin-range-pills">
+      {RANGE_OPTIONS.map((range) => (
+        <button
+          key={range}
+          type="button"
+          className={`cf-admin-range-pill ${value === range ? 'is-active' : ''}`}
+          onClick={() => onChange(range)}
+        >
+          {range}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 export default function AdminOrdersPage() {
-  const [orders, setOrders] = useState(INITIAL_ORDERS);
-  const [statusFilter, setStatusFilter] = useState('all');
+  const navigate = useNavigate();
+  const [orders] = useState(loadAdminOrders);
+
+  // Filters & Pagination
   const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [paymentFilter, setPaymentFilter] = useState('all');
   const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState(5);
+  const [pageSize, setPageSize] = useState(6);
+  const [trendRange, setTrendRange] = useState('All');
+  const [mixRange, setMixRange] = useState('All');
+  const [activePieIndex, setActivePieIndex] = useState(null);
 
-  const filteredOrders = orders.filter((o) => {
-    if (statusFilter !== 'all' && o.status.toLowerCase() !== statusFilter.toLowerCase()) {
-      return false;
-    }
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
-      return (
-        o.id.toLowerCase().includes(q) ||
-        o.customer.toLowerCase().includes(q) ||
-        o.items.toLowerCase().includes(q)
-      );
-    }
-    return true;
-  });
+  useEffect(() => {
+    saveAdminOrders(orders);
+  }, [orders]);
 
-  const paginatedOrders = filteredOrders.slice(
-    (currentPage - 1) * pageSize,
-    currentPage * pageSize
-  );
+  const metrics = useMemo(() => {
+    const pendingCount = orders.filter(
+      (o) => o.status === 'Confirmed' || o.status === 'Package'
+    ).length;
+    const transitCount = orders.filter((o) => o.status === 'Dispatch').length;
+    const deliveredCount = orders.filter((o) => o.status === 'Delivered').length;
+    const grossTotal = orders
+      .filter((o) => o.status !== 'Cancelled')
+      .reduce((sum, o) => sum + Number(o.total || 0), 0);
+    return {
+      total: orders.length,
+      pendingCount,
+      transitCount,
+      deliveredCount,
+      grossTotal,
+    };
+  }, [orders]);
 
-  const markShipped = (orderId) => {
-    setOrders((prev) =>
-      prev.map((o) => (o.id === orderId ? { ...o, status: 'In Transit', courier: 'BlueDart Air (Assigned)' } : o))
+  const chartData = useMemo(() => {
+    const rangeDaysMap = { '7D': 7, '1M': 30, '6M': 180, '1Y': 365 };
+    const refTime = Math.max(
+      ...orders.map((o) => new Date(String(o.date || '').split(',')[0]).getTime() || 0),
+      0
     );
+
+    const filterByRange = (rangeKey) => {
+      const days = rangeDaysMap[rangeKey] || null;
+      if (!days) return orders;
+      return orders.filter((o) => {
+        const t = new Date(String(o.date || '').split(',')[0]).getTime();
+        return !t || refTime - t <= days * 24 * 60 * 60 * 1000;
+      });
+    };
+
+    const trendOrders = filterByRange(trendRange);
+    const byDate = {};
+    trendOrders.forEach((o) => {
+      const datePart = String(o.date || '').split(',')[0].trim() || 'Recent';
+      if (!byDate[datePart]) {
+        byDate[datePart] = { label: datePart, value: 0, count: 0 };
+      }
+      if (o.status !== 'Cancelled') {
+        byDate[datePart].value += Number(o.total || 0);
+      }
+      byDate[datePart].count += 1;
+    });
+
+    const dailySeries = Object.values(byDate).sort(
+      (a, b) => new Date(a.label).getTime() - new Date(b.label).getTime()
+    );
+
+    const mixOrders = filterByRange(mixRange);
+
+    const deliveredCount = mixOrders.filter((o) => o.status === 'Delivered').length;
+    const inProgressCount = mixOrders.filter(
+      (o) =>
+        o.status === 'Confirmed' ||
+        o.status === 'Package' ||
+        o.status === 'Dispatch'
+    ).length;
+    const exceptionCount = mixOrders.filter(
+      (o) =>
+        o.status === 'Cancelled' ||
+        o.status === 'Return Initiated' ||
+        o.status === 'Return Pickup' ||
+        o.status === 'Return Complete'
+    ).length;
+
+    const totalOrders = Math.max(mixOrders.length, 1);
+    const deliveredPct = Math.round((deliveredCount / totalOrders) * 100);
+    const inProgressPct = Math.round((inProgressCount / totalOrders) * 100);
+    const exceptionPct = Math.max(0, 100 - deliveredPct - inProgressPct);
+
+    return {
+      dailySeries,
+      deliveredCount,
+      inProgressCount,
+      exceptionCount,
+      deliveredPct,
+      inProgressPct,
+      exceptionPct,
+      mixTotal: mixOrders.length,
+    };
+  }, [orders, trendRange, mixRange]);
+
+  const hasActiveFilters =
+    searchQuery.trim() !== '' || statusFilter !== 'all' || paymentFilter !== 'all';
+
+  const clearFilters = () => {
+    setSearchQuery('');
+    setStatusFilter('all');
+    setPaymentFilter('all');
+    setCurrentPage(1);
   };
+
+  const filteredOrders = useMemo(() => {
+    return orders.filter((o) => {
+      if (statusFilter !== 'all' && o.status !== statusFilter) return false;
+      const payStatus = o.paymentStatus || 'Paid';
+      if (paymentFilter !== 'all' && payStatus !== paymentFilter) return false;
+      if (searchQuery.trim()) {
+        const q = searchQuery.toLowerCase();
+        return (
+          o.id.toLowerCase().includes(q) ||
+          (o.waybill || '').toLowerCase().includes(q) ||
+          o.customer.toLowerCase().includes(q) ||
+          o.itemsSummary.toLowerCase().includes(q)
+        );
+      }
+      return true;
+    });
+  }, [orders, searchQuery, statusFilter, paymentFilter]);
+
+  const paginatedOrders = useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
+    return filteredOrders.slice(start, start + pageSize);
+  }, [filteredOrders, currentPage, pageSize]);
 
   const columns = [
     {
       key: 'srNo',
       label: 'Sr. No.',
-      width: '74px',
+      width: '70px',
       render: (_, __, rowIndex) => (
         <span className="cf-admin-inv-sub" style={{ fontWeight: 600 }}>
           {(currentPage - 1) * pageSize + rowIndex + 1}
@@ -122,12 +207,21 @@ export default function AdminOrdersPage() {
     },
     {
       key: 'id',
-      label: 'Order ID',
-      render: (val) => <Badge variant="mono">{val}</Badge>,
+      label: 'Order & Tracking',
+      render: (val, row) => (
+        <div className="cf-admin-inv-price-col" style={{ alignItems: 'flex-start' }}>
+          <Badge variant="mono">#{val}</Badge>
+          {row.waybill && (
+            <span className="cf-admin-inv-reviews" style={{ fontFamily: 'var(--cf-font-mono)' }}>
+              {row.waybill}
+            </span>
+          )}
+        </div>
+      ),
     },
     {
       key: 'customer',
-      label: 'Client Name',
+      label: 'Customer',
       render: (val, row) => (
         <div>
           <span style={{ fontWeight: 600, color: 'var(--cf-text-main)' }}>{val}</span>
@@ -136,57 +230,59 @@ export default function AdminOrdersPage() {
       ),
     },
     {
-      key: 'items',
-      label: 'Purchased Garments',
-      render: (val) => <span style={{ color: 'var(--cf-text-muted)' }}>{val}</span>,
-    },
-    {
-      key: 'total',
-      label: 'Total Value',
-      render: (val) => <span style={{ fontWeight: 800, color: 'var(--cf-text-main)' }}>{val}</span>,
-    },
-    {
-      key: 'payment',
-      label: 'Payment Method',
-      render: (val) => <Badge variant="neutral">{val}</Badge>,
-    },
-    {
-      key: 'status',
-      label: 'Fulfillment Status',
-      render: (val) => (
-        <Badge
-          dot
-          variant={
-            val === 'Delivered'
-              ? 'completed'
-              : val === 'In Transit'
-              ? 'processing'
-              : val === 'Processing'
-              ? 'warning'
-              : 'neutral'
-          }
-        >
-          {val}
-        </Badge>
+      key: 'itemsSummary',
+      label: 'Items & Value',
+      render: (val, row) => (
+        <div>
+          <div style={{ color: 'var(--cf-text-main)', fontSize: '0.82rem' }}>{val}</div>
+          <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--cf-text-muted)' }}>
+            ₹{Number(row.total).toLocaleString('en-IN')}
+          </div>
+        </div>
       ),
     },
     {
-      key: 'courier',
-      label: 'Courier Partner',
-      render: (val) => <span style={{ fontSize: '0.78rem', color: 'var(--cf-text-muted)' }}>{val}</span>,
+      key: 'paymentStatus',
+      label: 'Payment',
+      render: (val) => {
+        const payStatus = val || 'Paid';
+        return (
+          <Badge dot size="sm" variant={payStatus === 'Paid' ? 'completed' : 'warning'}>
+            {payStatus}
+          </Badge>
+        );
+      },
+    },
+    {
+      key: 'status',
+      label: 'Order Status',
+      render: (val) => {
+        const meta = getOrderStatusMeta(val);
+        return (
+          <Badge dot variant={meta.variant}>
+            {meta.label}
+          </Badge>
+        );
+      },
     },
     {
       key: 'actions',
-      label: 'Actions',
+      label: 'Action',
+      align: 'right',
       render: (_, row) => (
-        <Button
-          size="sm"
-          variant={row.status === 'In Transit' ? 'secondary' : 'primary'}
-          disabled={row.status === 'In Transit' || row.status === 'Delivered'}
-          onClick={() => markShipped(row.id)}
+        <div
+          style={{ display: 'flex', justifyContent: 'flex-end' }}
+          onClick={(e) => e.stopPropagation()}
         >
-          {row.status === 'In Transit' ? 'Dispatched' : row.status === 'Delivered' ? 'Completed' : 'Dispatch'}
-        </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            icon={Eye}
+            onClick={() => navigate(`/admin/orders/${row.id}`)}
+          >
+            View
+          </Button>
+        </div>
       ),
     },
   ];
@@ -195,69 +291,277 @@ export default function AdminOrdersPage() {
     <div className="cf-admin-content-inner">
       <div className="cf-bo-page-header">
         <div>
-          <h1 className="cf-bo-page-title">Orders & Order Fulfillment</h1>
-          <p className="cf-bo-page-subtitle">Manage customer orders, packing slips, and dispatch logistics.</p>
+          <h1 className="cf-bo-page-title">Orders & Fulfillment</h1>
         </div>
-        <div style={{ display: 'flex', gap: '8px' }}>
-          <Badge variant="completed" dot>
-            {orders.filter((o) => o.status === 'Delivered').length} Delivered
-          </Badge>
-          <Badge variant="processing" dot>
-            {orders.filter((o) => o.status === 'In Transit').length} In Transit
-          </Badge>
-        </div>
+      </div>
+
+      {/* 4 Unified Order KPI Cards */}
+      <div className="cf-bo-kpi-grid">
+        <MetricCard
+          title="Total Orders"
+          value={metrics.total}
+          subtext={`₹${metrics.grossTotal.toLocaleString('en-IN')} gross value`}
+          icon={ShoppingBag}
+        />
+        <MetricCard
+          title="Pending Dispatch"
+          value={metrics.pendingCount}
+          subtext="Confirmed & packed"
+          icon={Clock}
+        />
+        <MetricCard
+          title="Dispatched"
+          value={metrics.transitCount}
+          subtext="Out with CartFlow fleet"
+          icon={Truck}
+        />
+        <MetricCard
+          title="Delivered"
+          value={metrics.deliveredCount}
+          subtext="Completed fulfillments"
+          icon={PackageCheck}
+        />
+      </div>
+
+      {/* Order Analytics Graphs */}
+      <div className="cf-admin-orders-charts-grid">
+        {/* Chart 1: Daily Order Value (Recharts AreaChart) */}
+        <Card>
+          <Card.Body>
+            <div className="cf-admin-chart-inline-head">
+              <h3 className="cf-admin-chart-inline-title">Order Value</h3>
+              <RangePills value={trendRange} onChange={setTrendRange} />
+            </div>
+            <div className="cf-admin-recharts-box">
+              <ResponsiveContainer width="100%" height={250}>
+                <AreaChart
+                  data={chartData.dailySeries}
+                  margin={{ top: 12, right: 14, left: -12, bottom: 0 }}
+                >
+                  <defs>
+                    <linearGradient id="cfOrderTrendGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="var(--cf-accent-primary)" stopOpacity="0.28" />
+                      <stop offset="100%" stopColor="var(--cf-accent-primary)" stopOpacity="0.02" />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid
+                    strokeDasharray="3 3"
+                    vertical={false}
+                    stroke="var(--cf-border-subtle)"
+                  />
+                  <XAxis
+                    dataKey="label"
+                    axisLine={false}
+                    tickLine={false}
+                    tick={{ fontSize: 12, fill: 'var(--cf-text-muted)' }}
+                  />
+                  <YAxis
+                    axisLine={false}
+                    tickLine={false}
+                    tick={{ fontSize: 11, fill: 'var(--cf-text-dim)' }}
+                    tickFormatter={(v) => `₹${Math.round(v / 100) / 10}k`}
+                  />
+                  <Tooltip
+                    formatter={(value) => [`₹${Number(value).toLocaleString('en-IN')}`, 'Revenue']}
+                    contentStyle={{
+                      backgroundColor: 'var(--cf-bg-surface)',
+                      border: '1px solid var(--cf-border-subtle)',
+                      borderRadius: '8px',
+                      fontSize: '12px',
+                    }}
+                  />
+                  <Area
+                    type="monotone"
+                    dataKey="value"
+                    stroke="var(--cf-accent-primary)"
+                    strokeWidth={2.5}
+                    fill="url(#cfOrderTrendGrad)"
+                    dot={{
+                      r: 4,
+                      fill: 'var(--cf-bg-surface)',
+                      stroke: 'var(--cf-accent-primary)',
+                      strokeWidth: 2.5,
+                    }}
+                    activeDot={{ r: 6, fill: 'var(--cf-accent-primary)' }}
+                  />
+                </AreaChart>
+              </ResponsiveContainer>
+            </div>
+          </Card.Body>
+        </Card>
+
+        {/* Chart 2: Fulfillment Mix (Recharts PieChart Donut) */}
+        <Card>
+          <Card.Body>
+            <div className="cf-admin-chart-inline-head">
+              <h3 className="cf-admin-chart-inline-title">Fulfillment Mix</h3>
+              <RangePills value={mixRange} onChange={setMixRange} />
+            </div>
+            {(() => {
+              const allSlices = [
+                {
+                  key: 'delivered',
+                  name: 'Delivered',
+                  value: chartData.deliveredCount,
+                  pct: chartData.deliveredPct,
+                  color: 'var(--cf-accent-primary)',
+                },
+                {
+                  key: 'progress',
+                  name: 'In Progress',
+                  value: chartData.inProgressCount,
+                  pct: chartData.inProgressPct,
+                  color: '#3b82f6',
+                },
+                {
+                  key: 'returns',
+                  name: 'Returns / Cancelled',
+                  value: chartData.exceptionCount,
+                  pct: chartData.exceptionPct,
+                  color: '#93c5fd',
+                },
+              ];
+              const pieData = allSlices.filter((s) => s.value > 0);
+              const hoveredObj =
+                activePieIndex !== null ? pieData[activePieIndex] || null : null;
+
+              const renderActiveShape = (props) => {
+                const { cx, cy, innerRadius, outerRadius, startAngle, endAngle, fill } = props;
+                return (
+                  <Sector
+                    cx={cx}
+                    cy={cy}
+                    innerRadius={innerRadius}
+                    outerRadius={outerRadius + 7}
+                    startAngle={startAngle}
+                    endAngle={endAngle}
+                    fill={fill}
+                  />
+                );
+              };
+
+              return (
+                <div className="cf-admin-donut-stage">
+                  <div className="cf-admin-donut-wrap">
+                    <ResponsiveContainer width={236} height={236}>
+                      <PieChart>
+                        <Pie
+                          data={pieData}
+                          dataKey="value"
+                          nameKey="name"
+                          cx="50%"
+                          cy="50%"
+                          innerRadius={66}
+                          outerRadius={94}
+                          startAngle={90}
+                          endAngle={-270}
+                          stroke="none"
+                          activeIndex={activePieIndex === null ? undefined : activePieIndex}
+                          activeShape={renderActiveShape}
+                          onMouseEnter={(_, idx) => setActivePieIndex(idx)}
+                          onMouseLeave={() => setActivePieIndex(null)}
+                        >
+                          {pieData.map((entry) => (
+                            <Cell
+                              key={entry.key}
+                              fill={entry.color}
+                              style={{ cursor: 'pointer', outline: 'none' }}
+                            />
+                          ))}
+                        </Pie>
+                      </PieChart>
+                    </ResponsiveContainer>
+                    <div className="cf-admin-donut-center">
+                      {hoveredObj ? (
+                        <>
+                          <span className="cf-admin-donut-type">{hoveredObj.name}</span>
+                          <span className="cf-admin-donut-pct">{hoveredObj.value}</span>
+                          <span className="cf-admin-donut-type">{hoveredObj.pct}%</span>
+                        </>
+                      ) : (
+                        <>
+                          <span className="cf-admin-donut-type">Total Orders</span>
+                          <span className="cf-admin-donut-pct">{chartData.mixTotal}</span>
+                        </>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="cf-admin-donut-subtle-legend">
+                    {allSlices.map((s) => {
+                      const pieIdx = pieData.findIndex((p) => p.key === s.key);
+                      const isActive = pieIdx !== -1 && activePieIndex === pieIdx;
+                      return (
+                        <span
+                          key={s.key}
+                          className={`cf-admin-donut-legend-chip ${isActive ? 'is-active' : ''}`}
+                          onMouseEnter={() => {
+                            if (pieIdx !== -1) setActivePieIndex(pieIdx);
+                          }}
+                          onMouseLeave={() => setActivePieIndex(null)}
+                        >
+                          <span className="cf-admin-donut-dot" style={{ backgroundColor: s.color }} />
+                          <span>{s.name}</span>
+                        </span>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })()}
+          </Card.Body>
+        </Card>
       </div>
 
       <Card>
         <Card.Header
-          title="Live Customer Orders"
-          subtitle={`${filteredOrders.length} total orders found`}
+          title="Orders"
+          subtitle={`${filteredOrders.length} orders`}
           action={
-            <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
-              <Input
-                placeholder="Search order ID, client..."
-                value={searchQuery}
-                onChange={(e) => {
-                  setSearchQuery(e.target.value);
-                  setCurrentPage(1);
-                }}
-                style={{ width: '240px' }}
-                icon={Search}
-              />
-            </div>
+            hasActiveFilters && (
+              <Button size="sm" variant="outline" icon={X} onClick={clearFilters}>
+                Clear Filters
+              </Button>
+            )
           }
         />
 
-        {/* Filter Toolbar using standard UI Kit Buttons */}
-        <div
-          style={{
-            padding: '0.75rem 1.25rem',
-            borderBottom: '1px solid var(--cf-border-subtle)',
-            backgroundColor: 'var(--cf-bg-elevated)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            flexWrap: 'wrap',
-            gap: '8px',
-          }}
-        >
-          <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
-            <span style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--cf-text-dim)', marginRight: '4px' }}>
-              Filter Status:
-            </span>
-            {['All', 'Confirmed', 'Processing', 'In Transit', 'Delivered'].map((st) => (
-              <Button
-                key={st}
-                size="sm"
-                variant={statusFilter === st.toLowerCase() ? 'primary' : 'ghost'}
-                onClick={() => {
-                  setStatusFilter(st.toLowerCase());
-                  setCurrentPage(1);
-                }}
-              >
-                {st}
-              </Button>
-            ))}
+        <div className="cf-admin-filter-toolbar">
+          <div className="cf-admin-search-wrap">
+            <Input
+              placeholder="Search Order ID, Tracking ID, customer, item..."
+              value={searchQuery}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setCurrentPage(1);
+              }}
+              icon={Search}
+            />
+          </div>
+          <div className="cf-admin-filter-selects">
+            <Select
+              value={statusFilter}
+              onChange={(e) => {
+                setStatusFilter(e.target.value);
+                setCurrentPage(1);
+              }}
+              options={[
+                { value: 'all', label: 'All Order Statuses' },
+                ...ORDER_STATUSES.map((s) => ({ value: s.value, label: s.label })),
+              ]}
+            />
+            <Select
+              value={paymentFilter}
+              onChange={(e) => {
+                setPaymentFilter(e.target.value);
+                setCurrentPage(1);
+              }}
+              options={[
+                { value: 'all', label: 'All Payments' },
+                { value: 'Paid', label: 'Paid' },
+                { value: 'COD Pending', label: 'COD Pending' },
+              ]}
+            />
           </div>
         </div>
 
@@ -267,11 +571,13 @@ export default function AdminOrdersPage() {
             columns={columns}
             data={paginatedOrders}
             keyField="id"
+            onRowClick={(row) => navigate(`/admin/orders/${row.id}`)}
+            emptyMessage="No orders match your current filters."
             pagination={{
               currentPage,
               pageSize,
               totalItems: filteredOrders.length,
-              pageSizeOptions: [3, 5, 10],
+              pageSizeOptions: [6, 10, 20],
               onPageChange: setCurrentPage,
               onPageSizeChange: (newSize) => {
                 setPageSize(newSize);
