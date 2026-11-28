@@ -68,35 +68,36 @@
 /* Nav links */
 .cf-bo-nav-container {
   flex: 1;
-  padding: 1.25rem 0.75rem;
+  padding: 1rem 0.75rem;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 1.25rem;
+  gap: 1.05rem;
 }
 
 .cf-bo-section-heading {
-  font-size: 0.65rem;
+  font-size: 0.63rem;
   font-weight: 800;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.12em;
   color: var(--cf-text-dim);
   text-transform: uppercase;
-  padding-left: 0.6rem;
+  padding-left: 0.65rem;
   display: block;
-  margin-bottom: 0.6rem;
+  margin-bottom: 0.45rem;
 }
 
 .cf-bo-nav-links {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
 }
 
 .cf-bo-nav-item {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0.65rem 0.75rem;
+  padding: 0.6rem 0.75rem;
   border-radius: var(--cf-radius-md);
   color: var(--cf-text-muted);
   font-size: 0.82rem;
@@ -118,18 +119,42 @@
 .cf-bo-nav-item:hover {
   background-color: var(--cf-bg-elevated);
   color: var(--cf-text-main);
-  border-color: var(--cf-border-subtle);
 }
 
 .cf-bo-nav-item.is-active {
   background-color: var(--cf-accent-primary-tint);
   color: var(--cf-accent-primary-light, var(--cf-accent-primary));
-  border-color: var(--cf-accent-primary);
   font-weight: 700;
 }
 
+.cf-bo-nav-item.is-active::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 7px;
+  bottom: 7px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background-color: var(--cf-accent-primary);
+}
+
+.cf-bo-nav-badge {
+  min-width: 20px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: var(--cf-radius-pill);
+  background-color: var(--cf-accent-primary);
+  color: #ffffff;
+  font-size: 0.66rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
 .cf-bo-chevron {
-  color: var(--cf-accent-primary);
+  color: var(--cf-text-dim);
+  flex-shrink: 0;
 }
 
 /* Sidebar Footer */
@@ -2236,6 +2261,7 @@
   .cf-bo-sidebar.is-collapsed .cf-bo-brand-text,
   .cf-bo-sidebar.is-collapsed .cf-bo-section-heading,
   .cf-bo-sidebar.is-collapsed .cf-bo-nav-item span,
+  .cf-bo-sidebar.is-collapsed .cf-bo-nav-badge,
   .cf-bo-sidebar.is-collapsed .cf-bo-chevron,
   .cf-bo-sidebar.is-collapsed .cf-bo-user-text {
     display: none;

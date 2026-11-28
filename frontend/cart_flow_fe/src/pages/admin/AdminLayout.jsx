@@ -18,6 +18,7 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { ThemeToggle, Button } from '../../components/ui';
 import { getCurrentAdminUser } from '../../data/adminUsers';
+import { loadAdminOrders } from '../../data/adminOrders';
 import './AdminConsole.css';
 
 export default function AdminLayout() {
@@ -27,6 +28,9 @@ export default function AdminLayout() {
 
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [currentAdmin, setCurrentAdmin] = useState(getCurrentAdminUser);
+  const pendingOrdersCount = loadAdminOrders().filter(
+    (o) => o.status === 'Confirmed' || o.status === 'Package'
+  ).length;
 
   useEffect(() => {
     const syncProfile = () => setCurrentAdmin(getCurrentAdminUser());
@@ -165,7 +169,7 @@ export default function AdminLayout() {
         {/* Navigation Sections */}
         <div className="cf-bo-nav-container">
           <div className="cf-bo-nav-section">
-            <span className="cf-bo-section-heading">COMMERCE WORKSPACE</span>
+            <span className="cf-bo-section-heading">MAIN</span>
             <div className="cf-bo-nav-links">
               <NavLink
                 to="/admin/overview"
@@ -176,9 +180,13 @@ export default function AdminLayout() {
                   <LayoutGrid size={16} />
                   <span>Overview</span>
                 </div>
-                <ChevronRight size={14} className="cf-bo-chevron" />
               </NavLink>
+            </div>
+          </div>
 
+          <div className="cf-bo-nav-section">
+            <span className="cf-bo-section-heading">OPERATIONS</span>
+            <div className="cf-bo-nav-links">
               <NavLink
                 to="/admin/orders"
                 title="Orders & Fulfillment"
@@ -188,6 +196,9 @@ export default function AdminLayout() {
                   <ShoppingBag size={16} />
                   <span>Orders & Fulfillment</span>
                 </div>
+                {pendingOrdersCount > 0 && (
+                  <span className="cf-bo-nav-badge">{pendingOrdersCount}</span>
+                )}
               </NavLink>
 
               <NavLink
@@ -211,7 +222,12 @@ export default function AdminLayout() {
                   <span>Catalog</span>
                 </div>
               </NavLink>
+            </div>
+          </div>
 
+          <div className="cf-bo-nav-section">
+            <span className="cf-bo-section-heading">PEOPLE & ACCESS</span>
+            <div className="cf-bo-nav-links">
               <NavLink
                 to="/admin/customers"
                 title="Customer Directory"
@@ -257,6 +273,7 @@ export default function AdminLayout() {
             </span>
             <span className="cf-bo-user-role">{currentAdmin.role}</span>
           </div>
+          <ChevronRight size={14} className="cf-bo-chevron" style={{ marginLeft: 'auto' }} />
         </button>
       </aside>
 
