@@ -402,6 +402,18 @@
   font-weight: 700;
 }
 
+.cf-timeline-node.is-cancelled .cf-timeline-circle {
+  background-color: var(--cf-accent-danger, #ef4444);
+  border-color: var(--cf-accent-danger, #ef4444);
+  color: #ffffff;
+  box-shadow: 0 0 0 4px rgba(239, 68, 68, 0.14);
+}
+
+.cf-timeline-node.is-cancelled .cf-timeline-label {
+  color: var(--cf-accent-danger, #ef4444);
+  font-weight: 700;
+}
+
 @media (max-width: 580px) {
   .cf-timeline-steps {
     flex-wrap: wrap;
@@ -448,34 +460,38 @@
 }
 
 .cf-order-thumb {
-  width: 58px;
-  height: 72px;
+  width: 52px;
+  height: 52px;
   object-fit: cover;
-  border-radius: var(--cf-radius-sm);
+  border-radius: var(--cf-radius-md);
   border: 1px solid var(--cf-border-subtle);
+  flex-shrink: 0;
 }
 
 .cf-order-item-info {
   flex: 1;
+  min-width: 0;
 }
 
 .cf-order-item-title {
-  font-size: 0.88rem;
+  font-size: 0.84rem;
   font-weight: 700;
   color: var(--cf-text-main);
-  margin-bottom: 2px;
+  margin: 0 0 4px;
 }
 
-.cf-order-item-spec {
-  font-size: 0.76rem;
-  color: var(--cf-text-dim);
-  margin-bottom: 4px;
+.cf-order-item-price-col {
+  display: flex;
+  align-items: center;
+  gap: 1.15rem;
+  font-size: 0.82rem;
+  color: var(--cf-text-muted);
+  white-space: nowrap;
 }
 
-.cf-order-item-price {
-  font-size: 0.85rem;
-  font-weight: 700;
-  color: var(--cf-accent-primary);
+.cf-order-item-price-col strong {
+  color: var(--cf-text-main);
+  font-size: 0.84rem;
 }
 
 .cf-order-footer-bar {

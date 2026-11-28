@@ -1,0 +1,34 @@
+.cf-variant-capsules-row {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+
+.cf-variant-capsule {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--cf-text-muted);
+  padding: 0.16rem 0.55rem;
+  border-radius: var(--cf-radius-pill);
+  background-color: var(--cf-bg-elevated);
+  border: 1px solid var(--cf-border-subtle);
+  line-height: 1.3;
+}
+
+.cf-variant-capsule-swatch {
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
+  border: 1px solid rgba(15, 23, 42, 0.18);
+  flex-shrink: 0;
+}
+
+.cf-variant-capsule-qty {
+  font-size: 0.73rem;
+  color: var(--cf-text-dim);
+  font-weight: 500;
+}

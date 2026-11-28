@@ -188,8 +188,13 @@ export default function ProductDetailPage() {
 
   // Add to Cart
   const handleAddToCart = () => {
-    addToCart(product, quantity, `Size: ${selectedSize}`);
-    addToast('success', 'Added to Cart', `${product.title} (Size: ${selectedSize}) has been added.`);
+    const colorLabel = getColorLabel(selectedColor);
+    addToCart(product, quantity, `${selectedSize} • ${colorLabel}`);
+    addToast(
+      'success',
+      'Added to Cart',
+      `${product.title} (${selectedSize} • ${colorLabel}) has been added.`
+    );
   };
 
   // Toggle Wishlist

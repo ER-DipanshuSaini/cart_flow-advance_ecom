@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Clock, Send, Ticket, MessageSquareWarning, XCircle } from 'lucide-react';
 import { Button, Badge, Textarea, Modal, WriteReviewModal } from '../../../components/ui';
 import MediaAttachmentField from '../../../components/common/MediaAttachmentField';
@@ -29,6 +29,7 @@ export default function OrderSupportModals({
 }) {
   const [ticketReplyText, setTicketReplyText] = useState('');
   const [replyAttachments, setReplyAttachments] = useState([]);
+  const logsScrollRef = useRef(null);
 
   useEffect(() => {
     if (!activeTicket) {
@@ -48,7 +49,14 @@ export default function OrderSupportModals({
     setReplyAttachments([]);
   };
 
+  const activeTicketId = activeTicket?.id;
   const timelogs = activeTicket ? getTicketTimelogs(activeTicket) : [];
+
+  useEffect(() => {
+    if (!activeTicketId || !logsScrollRef.current) return;
+    const el = logsScrollRef.current;
+    el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+  }, [activeTicketId, timelogs.length]);
   const lastUpdated =
     timelogs.length > 0 ? timelogs[timelogs.length - 1].timestamp : activeTicket?.createdAt;
   const activeTicketTone = activeTicket ? getTicketBadgeVariant(activeTicket.status) : 'warning';
@@ -159,7 +167,9 @@ export default function OrderSupportModals({
                 <h4 className="cf-ticket-timelog-heading">
                   <Clock size={14} /> Time Logs ({timelogs.length})
                 </h4>
-                <ActivityTimeline items={timelineItems} style={{ maxHeight: '280px' }} />
+                <div ref={logsScrollRef} style={{ maxHeight: '280px', overflowY: 'auto' }}>
+                  <ActivityTimeline items={timelineItems} />
+                </div>
               </div>
             </div>
 

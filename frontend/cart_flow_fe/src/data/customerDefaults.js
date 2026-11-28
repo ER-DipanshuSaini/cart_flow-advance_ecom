@@ -84,14 +84,14 @@ export const DEFAULT_SAMPLE_ORDERS = [
     id: 'CF-99418',
     date: '23 Nov 2026',
     total: 4398,
-    status: 'In Transit',
-    courier: 'BlueDart Express • AWB: 8847291039',
+    status: 'Dispatch',
+    courier: 'CartFlow Express • Tracking: CF-CFE-8847291039',
     estimatedDelivery: '26 Nov 2026',
     currentStage: 3,
-    paymentMethod: 'razorpay',
+    paymentMethod: 'online',
     gatewayResponse: {
-      gateway: 'Razorpay',
-      transactionId: 'pay_Rzp88472910',
+      gateway: 'Online Payment Gateway',
+      transactionId: 'TXN-CF-99418842',
       method: 'UPI / Card',
       paymentState: 'Captured',
       status: 'SUCCESS',
@@ -106,6 +106,8 @@ export const DEFAULT_SAMPLE_ORDERS = [
         id: 1,
         title: 'Black Cable Knit Crop Sweater – Mock Neck',
         size: 'L',
+        color: 'Obsidian',
+        colorHex: '#0f172a',
         price: 2499,
         qty: 1,
         image: 'https://images.unsplash.com/photo-1521572267360-ee0c2909d518?auto=format&fit=crop&w=800&q=80',
@@ -114,6 +116,8 @@ export const DEFAULT_SAMPLE_ORDERS = [
         id: 3,
         title: "Men's Sky Blue & White Micro-Check Shirt",
         size: '40R',
+        color: 'Sky Blue',
+        colorHex: '#93c5fd',
         price: 1899,
         qty: 1,
         image: 'https://images.unsplash.com/photo-1602810318383-e386cc2a3ccf?auto=format&fit=crop&w=800&q=80',
@@ -125,7 +129,7 @@ export const DEFAULT_SAMPLE_ORDERS = [
     date: '12 Nov 2026',
     total: 2299,
     status: 'Delivered',
-    courier: 'Delhivery Surface • Delivered on 15 Nov',
+    courier: 'CartFlow Standard • Delivered on 15 Nov',
     estimatedDelivery: '15 Nov 2026',
     currentStage: 4,
     paymentMethod: 'cod',
@@ -146,6 +150,8 @@ export const DEFAULT_SAMPLE_ORDERS = [
         id: 2,
         title: 'Sky Blue Cable Knit Crop Sweater – Crew Neck',
         size: 'M',
+        color: 'Sky Blue',
+        colorHex: '#93c5fd',
         price: 2299,
         qty: 1,
         image: 'https://images.unsplash.com/photo-1576566588028-4147f3842f27?auto=format&fit=crop&w=800&q=80',
@@ -178,7 +184,7 @@ export const DEFAULT_SAMPLE_COMPLAINTS = [
         id: 'log-2',
         status: 'In Progress',
         actor: 'CartFlow Support',
-        message: 'Assigned to logistics desk. Courier partner BlueDart contacted for express clearance.',
+        message: 'Assigned to CartFlow Logistics hub for priority dispatch clearance.',
         timestamp: '24 Nov 2026, 02:45 PM',
         attachments: [],
       },
@@ -197,9 +203,11 @@ export function formatDateTime(date = new Date()) {
 }
 
 export function getOrderBadgeVariant(status) {
-  if (status === 'Delivered') return 'completed';
+  if (status === 'Delivered' || status === 'Return Complete') return 'completed';
   if (status === 'Cancelled') return 'failed';
-  if (status === 'In Transit') return 'processing';
+  if (status === 'Dispatch' || status === 'In Transit' || status === 'Return Pickup') {
+    return 'processing';
+  }
   return 'warning';
 }
 

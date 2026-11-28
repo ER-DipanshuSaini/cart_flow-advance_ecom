@@ -1,5 +1,7 @@
 import React from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Minus, Plus, Trash2 } from 'lucide-react';
+import VariantCapsules from '../../common/VariantCapsules';
 import './Cart.css';
 
 /**
@@ -16,17 +18,29 @@ export default function CartItem({
   onRemove,
   className = '',
 }) {
+  const navigate = useNavigate();
+
   return (
     <div className={`cf-ui-cart-item ${className}`}>
       {/* Thumbnail */}
-      <div className="cf-cart-item-img-wrap">
+      <div
+        className="cf-cart-item-img-wrap"
+        onClick={() => navigate(`/product/${id}`)}
+        style={{ cursor: 'pointer' }}
+      >
         <img src={imageUrl} alt={title} className="cf-cart-item-img" />
       </div>
 
       {/* Info */}
       <div className="cf-cart-item-info">
         <div className="cf-cart-item-top">
-          <h4 className="cf-cart-item-title">{title}</h4>
+          <h4
+            className="cf-cart-item-title"
+            onClick={() => navigate(`/product/${id}`)}
+            style={{ cursor: 'pointer' }}
+          >
+            {title}
+          </h4>
           <button
             type="button"
             className="cf-cart-item-remove"
@@ -37,7 +51,11 @@ export default function CartItem({
           </button>
         </div>
 
-        {variant && <div className="cf-cart-item-variant">{variant}</div>}
+        {variant && (
+          <div className="cf-cart-item-variant">
+            <VariantCapsules variant={variant} />
+          </div>
+        )}
 
         <div className="cf-cart-item-bottom">
           {/* Quantity Controls */}

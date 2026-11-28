@@ -14,15 +14,17 @@ import {
 import { Button, Badge, Pagination } from '../../../components/ui';
 import { StarRatingDisplay } from '../../../components/ui/Reviews/ProductReviews';
 import EmptyState from '../../../components/common/EmptyState';
+import VariantCapsules from '../../../components/common/VariantCapsules';
 import { usePaginatedList } from '../../../hooks/usePaginatedList';
 import { getOrderBadgeVariant, getTicketBadgeVariant } from '../../../data/customerDefaults';
+import { PRODUCTS } from '../../../data/products';
 
 const ORDERS_PER_PAGE = 3;
 
 const FULFILLMENT_STAGES = [
-  { step: 1, label: 'Confirmed' },
-  { step: 2, label: 'Packed' },
-  { step: 3, label: 'Shipped' },
+  { step: 1, label: 'Order Confirmed' },
+  { step: 2, label: 'Package' },
+  { step: 3, label: 'Dispatch' },
   { step: 4, label: 'Delivered' },
 ];
 
@@ -93,46 +95,83 @@ export default function OrdersTab({
                     </div>
                   </div>
 
-                  {/* Fulfillment Tracker */}
-                  {order.status !== 'Cancelled' && (
-                    <div className="cf-order-timeline-box">
-                      <div className="cf-timeline-steps">
-                        {FULFILLMENT_STAGES.map((s) => {
-                          const isDone = (order.currentStage || 1) >= s.step;
-                          const isCurrent = (order.currentStage || 1) === s.step;
+                  {/* Fulfillment Tracker (always shown, including Cancelled stage) */}
+                  <div className="cf-order-timeline-box">
+                    {(() => {
+                      const isCancelled = order.status === 'Cancelled';
+                      const stageLimit = order.currentStage || 1;
+                      const stepsToShow = isCancelled
+                        ? [
+                            ...FULFILLMENT_STAGES.filter((s) => s.step <= stageLimit),
+                            { step: 'cancelled', label: 'Cancelled', isCancelled: true },
+                          ]
+                        : FULFILLMENT_STAGES;
 
-                          return (
-                            <div
-                              key={s.step}
-                              className={`cf-timeline-node ${isDone ? 'is-done' : ''} ${
-                                isCurrent ? 'is-current' : ''
-                              }`}
-                            >
-                              <div className="cf-timeline-circle">
-                                {isDone ? <Check size={12} /> : s.step}
+                      return (
+                        <div className="cf-timeline-steps">
+                          {stepsToShow.map((s) => {
+                            if (s.isCancelled) {
+                              return (
+                                <div key="cancelled" className="cf-timeline-node is-cancelled">
+                                  <div className="cf-timeline-circle">
+                                    <XCircle size={12} />
+                                  </div>
+                                  <span className="cf-timeline-label">{s.label}</span>
+                                </div>
+                              );
+                            }
+
+                            const isDone = stageLimit >= s.step;
+                            const isCurrent = !isCancelled && stageLimit === s.step;
+
+                            return (
+                              <div
+                                key={s.step}
+                                className={`cf-timeline-node ${isDone ? 'is-done' : ''} ${
+                                  isCurrent ? 'is-current' : ''
+                                }`}
+                              >
+                                <div className="cf-timeline-circle">
+                                  {isDone ? <Check size={12} /> : s.step}
+                                </div>
+                                <span className="cf-timeline-label">{s.label}</span>
                               </div>
-                              <span className="cf-timeline-label">{s.label}</span>
-                            </div>
-                          );
-                        })}
-                      </div>
+                            );
+                          })}
+                        </div>
+                      );
+                    })()}
 
-                      <div className="cf-timeline-courier-line">
-                        <Truck size={15} color="var(--cf-accent-primary)" />
-                        <span>{order.courier}</span>
-                        {order.estimatedDelivery && (
-                          <span className="cf-est-arrival">
-                            • ETA: <strong>{order.estimatedDelivery}</strong>
+                    <div className="cf-timeline-courier-line">
+                      {order.status === 'Cancelled' ? (
+                        <>
+                          <XCircle size={15} color="var(--cf-accent-danger, #ef4444)" />
+                          <span>
+                            Order Cancelled
+                            {order.cancelReason ? ` • ${order.cancelReason}` : ''}
                           </span>
-                        )}
-                      </div>
+                        </>
+                      ) : (
+                        <>
+                          <Truck size={15} color="var(--cf-accent-primary)" />
+                          <span>{order.courier}</span>
+                          {order.estimatedDelivery && (
+                            <span className="cf-est-arrival">
+                              • ETA: <strong>{order.estimatedDelivery}</strong>
+                            </span>
+                          )}
+                        </>
+                      )}
                     </div>
-                  )}
+                  </div>
 
                   {/* Items Breakdown */}
                   <div className="cf-order-items-grid">
                     {order.items.map((item, idx) => {
                       const itemReview = getItemReview(order.id, item.id);
+                      const matchedProd = PRODUCTS.find((p) => Number(p.id) === Number(item.id));
+                      const itemColor = item.color || matchedProd?.colors?.[0] || '';
+                      const itemColorHex = item.colorHex || matchedProd?.colors?.[0] || '';
                       return (
                         <div
                           key={idx}
@@ -143,12 +182,19 @@ export default function OrdersTab({
                           <img src={item.image} alt={item.title} className="cf-order-thumb" />
                           <div className="cf-order-item-info">
                             <h4 className="cf-order-item-title">{item.title}</h4>
-                            <p className="cf-order-item-spec">
-                              {item.size} • Qty: {item.qty}
-                            </p>
-                            <span className="cf-order-item-price">
-                              ₹{Number(item.price).toLocaleString('en-IN')}
+                            <VariantCapsules
+                              size={item.size}
+                              color={itemColor}
+                              colorHex={itemColorHex}
+                            />
+                          </div>
+                          <div className="cf-order-item-price-col">
+                            <span>
+                              ₹{Number(item.price).toLocaleString('en-IN')} × {item.qty}
                             </span>
+                            <strong>
+                              ₹{(Number(item.price) * Number(item.qty)).toLocaleString('en-IN')}
+                            </strong>
                           </div>
                           <div
                             className="cf-order-item-actions"

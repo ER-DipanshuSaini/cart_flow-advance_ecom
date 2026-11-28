@@ -19,6 +19,7 @@ import { useCart } from '../../context/CartContext';
 import { useAuth } from '../../context/AuthContext';
 import { INITIAL_SAVED_ADDRESSES, INDIAN_STATES } from '../../data/customerDefaults';
 import { Button, Input, Select, Card, ToastContainer } from '../../components/ui';
+import VariantCapsules from '../../components/common/VariantCapsules';
 import './StorePages.css';
 
 export default function CheckoutPage() {
@@ -552,11 +553,16 @@ export default function CheckoutPage() {
             <Card.Body>
               <div className="cf-checkout-items-preview">
                 {cartItems.map((item) => (
-                  <div key={`${item.id}-${item.variant}`} className="cf-checkout-item-row">
+                  <div
+                    key={`${item.id}-${item.variant}`}
+                    className="cf-checkout-item-row"
+                    onClick={() => navigate(`/product/${item.id}`)}
+                    style={{ cursor: 'pointer' }}
+                  >
                     <img src={item.imageUrl} alt={item.title} className="cf-chk-thumb" />
                     <div className="cf-chk-info">
                       <span className="cf-chk-title">{item.title}</span>
-                      <span className="cf-chk-sub">{item.variant} • Qty: {item.quantity}</span>
+                      <VariantCapsules variant={item.variant} qty={item.quantity} />
                     </div>
                     <span className="cf-chk-price">₹{Math.round(item.price * item.quantity).toLocaleString('en-IN')}</span>
                   </div>
