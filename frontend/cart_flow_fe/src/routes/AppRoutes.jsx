@@ -28,6 +28,7 @@ import AdminCustomersPage from '../pages/admin/AdminCustomersPage';
 import AdminCustomerDetailPage from '../pages/admin/AdminCustomerDetailPage';
 import AdminUsersPage from '../pages/admin/AdminUsersPage';
 import AdminProfilePage from '../pages/admin/AdminProfilePage';
+import AdminTicketsPage from '../pages/admin/AdminTicketsPage';
 
 export default function AppRoutes() {
   return (
@@ -73,6 +74,7 @@ export default function AppRoutes() {
         <Route path="customers" element={<AdminCustomersPage />} />
         <Route path="customers/:id" element={<AdminCustomerDetailPage />} />
         <Route path="users" element={<AdminUsersPage />} />
+        <Route path="tickets" element={<AdminTicketsPage />} />
         <Route path="profile" element={<AdminProfilePage />} />
       </Route>
 

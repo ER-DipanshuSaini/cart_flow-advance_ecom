@@ -7,6 +7,7 @@ import {
   ShoppingBag,
   Boxes,
   FolderKanban,
+  Ticket,
   LogOut,
   ChevronRight,
   ExternalLink,
@@ -19,6 +20,7 @@ import { useAuth } from '../../context/AuthContext';
 import { ThemeToggle, Button } from '../../components/ui';
 import { getCurrentAdminUser } from '../../data/adminUsers';
 import { loadAdminOrders } from '../../data/adminOrders';
+import { loadAdminCustomers } from '../../data/adminCustomers';
 import './AdminConsole.css';
 
 export default function AdminLayout() {
@@ -31,6 +33,13 @@ export default function AdminLayout() {
   const pendingOrdersCount = loadAdminOrders().filter(
     (o) => o.status === 'Confirmed' || o.status === 'Package'
   ).length;
+  const openTicketsCount = loadAdminCustomers().reduce(
+    (sum, c) =>
+      sum +
+      (c.tickets || []).filter((t) => (t.status || 'Open') === 'Open' || t.status === 'In Progress')
+        .length,
+    0
+  );
 
   useEffect(() => {
     const syncProfile = () => setCurrentAdmin(getCurrentAdminUser());
@@ -108,6 +117,7 @@ export default function AdminLayout() {
       ];
     }
     if (p.includes('/admin/customers')) return [{ label: 'Customer Directory' }];
+    if (p.includes('/admin/tickets')) return [{ label: 'Support Tickets' }];
     if (p.includes('/admin/users')) return [{ label: 'Admin Users' }];
     if (p.includes('/admin/profile')) return [{ label: 'My Profile' }];
     return [{ label: 'Operations Overview' }];
@@ -198,6 +208,20 @@ export default function AdminLayout() {
                 </div>
                 {pendingOrdersCount > 0 && (
                   <span className="cf-bo-nav-badge">{pendingOrdersCount}</span>
+                )}
+              </NavLink>
+
+              <NavLink
+                to="/admin/tickets"
+                title="Support Tickets"
+                className={({ isActive }) => `cf-bo-nav-item ${isActive ? 'is-active' : ''}`}
+              >
+                <div className="cf-bo-item-left">
+                  <Ticket size={16} />
+                  <span>Support Tickets</span>
+                </div>
+                {openTicketsCount > 0 && (
+                  <span className="cf-bo-nav-badge">{openTicketsCount}</span>
                 )}
               </NavLink>
 
