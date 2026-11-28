@@ -13,11 +13,7 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
-  Cell,
-  Pie,
-  PieChart,
   ResponsiveContainer,
-  Sector,
   Tooltip,
   XAxis,
   YAxis,
@@ -51,8 +47,6 @@ export default function AdminOrdersPage() {
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(6);
   const [trendRange, setTrendRange] = useState('All');
-  const [mixRange, setMixRange] = useState('All');
-  const [activePieIndex, setActivePieIndex] = useState(null);
 
   useEffect(() => {
     saveAdminOrders(orders);
@@ -118,39 +112,10 @@ export default function AdminOrdersPage() {
 
     const dailySeries = Object.values(byDate).sort((a, b) => a.sortTime - b.sortTime);
 
-    const mixOrders = filterByRange(mixRange);
-
-    const deliveredCount = mixOrders.filter((o) => o.status === 'Delivered').length;
-    const inProgressCount = mixOrders.filter(
-      (o) =>
-        o.status === 'Confirmed' ||
-        o.status === 'Package' ||
-        o.status === 'Dispatch'
-    ).length;
-    const exceptionCount = mixOrders.filter(
-      (o) =>
-        o.status === 'Cancelled' ||
-        o.status === 'Return Initiated' ||
-        o.status === 'Return Pickup' ||
-        o.status === 'Return Complete'
-    ).length;
-
-    const totalOrders = Math.max(mixOrders.length, 1);
-    const deliveredPct = Math.round((deliveredCount / totalOrders) * 100);
-    const inProgressPct = Math.round((inProgressCount / totalOrders) * 100);
-    const exceptionPct = Math.max(0, 100 - deliveredPct - inProgressPct);
-
     return {
       dailySeries,
-      deliveredCount,
-      inProgressCount,
-      exceptionCount,
-      deliveredPct,
-      inProgressPct,
-      exceptionPct,
-      mixTotal: mixOrders.length,
     };
-  }, [orders, trendRange, mixRange]);
+  }, [orders, trendRange]);
 
   const hasActiveFilters =
     searchQuery.trim() !== '' || statusFilter !== 'all' || paymentFilter !== 'all';
@@ -189,7 +154,7 @@ export default function AdminOrdersPage() {
     {
       key: 'srNo',
       label: 'Sr. No.',
-      width: '70px',
+      width: '64px',
       render: (_, __, rowIndex) => (
         <span className="cf-admin-inv-sub" style={{ fontWeight: 600 }}>
           {(currentPage - 1) * pageSize + rowIndex + 1}
@@ -202,39 +167,80 @@ export default function AdminOrdersPage() {
       render: (val, row) => (
         <div className="cf-admin-inv-price-col" style={{ alignItems: 'flex-start' }}>
           <Badge variant="mono">#{val}</Badge>
-          {row.waybill && (
-            <span className="cf-admin-inv-reviews" style={{ fontFamily: 'var(--cf-font-mono)' }}>
-              {row.waybill}
-            </span>
-          )}
+          <span className="cf-admin-inv-reviews" style={{ fontFamily: 'var(--cf-font-mono)' }}>
+            {row.waybill || 'Tracking pending'}
+          </span>
         </div>
       ),
     },
     {
       key: 'customer',
       label: 'Customer',
-      render: (val, row) => (
-        <div>
-          <span style={{ fontWeight: 600, color: 'var(--cf-text-main)' }}>{val}</span>
-          <div style={{ fontSize: '0.72rem', color: 'var(--cf-text-dim)' }}>{row.date}</div>
-        </div>
-      ),
+      render: (val, row) => {
+        const cityState = row.addressDetails?.city
+          ? `${row.addressDetails.city}${row.addressDetails.state ? `, ${row.addressDetails.state}` : ''}`
+          : '';
+        return (
+          <div>
+            <span style={{ fontWeight: 600, color: 'var(--cf-text-main)' }}>{val}</span>
+            <div style={{ fontSize: '0.72rem', color: 'var(--cf-text-dim)' }}>
+              {cityState ? `${cityState} • ` : ''}
+              {String(row.date || '').split(',')[0]}
+            </div>
+          </div>
+        );
+      },
     },
     {
       key: 'itemsSummary',
-      label: 'Items & Value',
-      render: (val, row) => (
-        <div>
-          <div style={{ color: 'var(--cf-text-main)', fontSize: '0.82rem' }}>{val}</div>
-          <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--cf-text-muted)' }}>
-            ₹{Number(row.total).toLocaleString('en-IN')}
+      label: 'Items',
+      render: (val, row) => {
+        const qtyTotal = (row.itemsList || []).reduce((s, i) => s + Number(i.qty || 1), 0) || 1;
+        return (
+          <div style={{ maxWidth: '250px' }}>
+            <div
+              style={{
+                color: 'var(--cf-text-main)',
+                fontSize: '0.82rem',
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+              }}
+              title={val}
+            >
+              {val}
+            </div>
+            <div style={{ fontSize: '0.72rem', color: 'var(--cf-text-dim)' }}>
+              {qtyTotal} {qtyTotal === 1 ? 'item' : 'items'}
+            </div>
           </div>
-        </div>
-      ),
+        );
+      },
+    },
+    {
+      key: 'total',
+      label: 'Amount',
+      align: 'right',
+      render: (val, row) => {
+        const isCod =
+          String(row.payment || '').toLowerCase().includes('cash') ||
+          String(row.paymentStatus || '').toLowerCase().includes('cod');
+        return (
+          <div>
+            <strong style={{ fontSize: '0.84rem', color: 'var(--cf-text-main)' }}>
+              ₹{Number(val).toLocaleString('en-IN')}
+            </strong>
+            <div style={{ fontSize: '0.71rem', color: 'var(--cf-text-dim)' }}>
+              {isCod ? 'COD' : 'Online'}
+            </div>
+          </div>
+        );
+      },
     },
     {
       key: 'paymentStatus',
       label: 'Payment',
+      align: 'center',
       render: (val) => {
         const payStatus = val || 'Paid';
         return (
@@ -247,6 +253,7 @@ export default function AdminOrdersPage() {
     {
       key: 'status',
       label: 'Order Status',
+      align: 'center',
       render: (val) => {
         const meta = getOrderStatusMeta(val);
         return (
@@ -286,37 +293,8 @@ export default function AdminOrdersPage() {
         </div>
       </div>
 
-      {/* 4 Unified Order KPI Cards */}
-      <div className="cf-bo-kpi-grid">
-        <MetricCard
-          title="Total Orders"
-          value={metrics.total}
-          subtext={`₹${metrics.grossTotal.toLocaleString('en-IN')} gross value`}
-          icon={ShoppingBag}
-        />
-        <MetricCard
-          title="Pending Dispatch"
-          value={metrics.pendingCount}
-          subtext="Confirmed & packed"
-          icon={Clock}
-        />
-        <MetricCard
-          title="Dispatched"
-          value={metrics.transitCount}
-          subtext="Out with CartFlow fleet"
-          icon={Truck}
-        />
-        <MetricCard
-          title="Delivered"
-          value={metrics.deliveredCount}
-          subtext="Completed fulfillments"
-          icon={PackageCheck}
-        />
-      </div>
-
-      {/* Order Analytics Graphs */}
-      <div className="cf-admin-orders-charts-grid">
-        {/* Chart 1: Daily Order Value (Recharts BarChart) */}
+      {/* 1. Full-Width Order Value BarChart */}
+      <div style={{ marginBottom: '1.15rem' }}>
         <Card>
           <Card.Body>
             <div className="cf-admin-chart-inline-head">
@@ -324,7 +302,7 @@ export default function AdminOrdersPage() {
               <RangePills value={trendRange} onChange={setTrendRange} />
             </div>
             <div className="cf-admin-recharts-box">
-              <ResponsiveContainer width="100%" height="100%">
+              <ResponsiveContainer width="100%" height={255}>
                 <BarChart
                   data={chartData.dailySeries}
                   margin={{ top: 10, right: 12, left: -12, bottom: -4 }}
@@ -363,135 +341,41 @@ export default function AdminOrdersPage() {
                     dataKey="value"
                     fill="var(--cf-accent-primary)"
                     radius={[6, 6, 0, 0]}
-                    maxBarSize={44}
+                    maxBarSize={48}
                   />
                 </BarChart>
               </ResponsiveContainer>
             </div>
           </Card.Body>
         </Card>
+      </div>
 
-        {/* Chart 2: Fulfillment Mix (Recharts PieChart Donut) */}
-        <Card>
-          <Card.Body>
-            <div className="cf-admin-chart-inline-head">
-              <h3 className="cf-admin-chart-inline-title">Fulfillment Mix</h3>
-              <RangePills value={mixRange} onChange={setMixRange} />
-            </div>
-            {(() => {
-              const allSlices = [
-                {
-                  key: 'delivered',
-                  name: 'Delivered',
-                  value: chartData.deliveredCount,
-                  pct: chartData.deliveredPct,
-                  color: 'var(--cf-accent-primary)',
-                },
-                {
-                  key: 'progress',
-                  name: 'In Progress',
-                  value: chartData.inProgressCount,
-                  pct: chartData.inProgressPct,
-                  color: '#3b82f6',
-                },
-                {
-                  key: 'returns',
-                  name: 'Returns / Cancelled',
-                  value: chartData.exceptionCount,
-                  pct: chartData.exceptionPct,
-                  color: '#93c5fd',
-                },
-              ];
-              const pieData = allSlices.filter((s) => s.value > 0);
-              const hoveredObj =
-                activePieIndex !== null ? pieData[activePieIndex] || null : null;
-
-              const renderActiveShape = (props) => {
-                const { cx, cy, innerRadius, outerRadius, startAngle, endAngle, fill } = props;
-                return (
-                  <Sector
-                    cx={cx}
-                    cy={cy}
-                    innerRadius={innerRadius}
-                    outerRadius={outerRadius + 7}
-                    startAngle={startAngle}
-                    endAngle={endAngle}
-                    fill={fill}
-                  />
-                );
-              };
-
-              return (
-                <div className="cf-admin-donut-stage">
-                  <div className="cf-admin-donut-wrap">
-                    <ResponsiveContainer width={236} height={236}>
-                      <PieChart>
-                        <Pie
-                          data={pieData}
-                          dataKey="value"
-                          nameKey="name"
-                          cx="50%"
-                          cy="50%"
-                          innerRadius={66}
-                          outerRadius={94}
-                          startAngle={90}
-                          endAngle={-270}
-                          stroke="none"
-                          activeIndex={activePieIndex === null ? undefined : activePieIndex}
-                          activeShape={renderActiveShape}
-                          onMouseEnter={(_, idx) => setActivePieIndex(idx)}
-                          onMouseLeave={() => setActivePieIndex(null)}
-                        >
-                          {pieData.map((entry) => (
-                            <Cell
-                              key={entry.key}
-                              fill={entry.color}
-                              style={{ cursor: 'pointer', outline: 'none' }}
-                            />
-                          ))}
-                        </Pie>
-                      </PieChart>
-                    </ResponsiveContainer>
-                    <div className="cf-admin-donut-center">
-                      {hoveredObj ? (
-                        <>
-                          <span className="cf-admin-donut-type">{hoveredObj.name}</span>
-                          <span className="cf-admin-donut-pct">{hoveredObj.value}</span>
-                          <span className="cf-admin-donut-type">{hoveredObj.pct}%</span>
-                        </>
-                      ) : (
-                        <>
-                          <span className="cf-admin-donut-type">Total Orders</span>
-                          <span className="cf-admin-donut-pct">{chartData.mixTotal}</span>
-                        </>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="cf-admin-donut-subtle-legend">
-                    {allSlices.map((s) => {
-                      const pieIdx = pieData.findIndex((p) => p.key === s.key);
-                      const isActive = pieIdx !== -1 && activePieIndex === pieIdx;
-                      return (
-                        <span
-                          key={s.key}
-                          className={`cf-admin-donut-legend-chip ${isActive ? 'is-active' : ''}`}
-                          onMouseEnter={() => {
-                            if (pieIdx !== -1) setActivePieIndex(pieIdx);
-                          }}
-                          onMouseLeave={() => setActivePieIndex(null)}
-                        >
-                          <span className="cf-admin-donut-dot" style={{ backgroundColor: s.color }} />
-                          <span>{s.name}</span>
-                        </span>
-                      );
-                    })}
-                  </div>
-                </div>
-              );
-            })()}
-          </Card.Body>
-        </Card>
+      {/* 2. 4 Unified Order KPI Cards */}
+      <div className="cf-bo-kpi-grid">
+        <MetricCard
+          title="Total Orders"
+          value={metrics.total}
+          subtext={`₹${metrics.grossTotal.toLocaleString('en-IN')} gross value`}
+          icon={ShoppingBag}
+        />
+        <MetricCard
+          title="Pending Dispatch"
+          value={metrics.pendingCount}
+          subtext="Confirmed & packed"
+          icon={Clock}
+        />
+        <MetricCard
+          title="Dispatched"
+          value={metrics.transitCount}
+          subtext="Out with CartFlow fleet"
+          icon={Truck}
+        />
+        <MetricCard
+          title="Delivered"
+          value={metrics.deliveredCount}
+          subtext="Completed fulfillments"
+          icon={PackageCheck}
+        />
       </div>
 
       <Card>
