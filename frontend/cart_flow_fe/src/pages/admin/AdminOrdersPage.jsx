@@ -10,8 +10,8 @@ import {
   PackageCheck,
 } from 'lucide-react';
 import {
-  Area,
-  AreaChart,
+  Bar,
+  BarChart,
   CartesianGrid,
   Cell,
   Pie,
@@ -31,6 +31,7 @@ import {
   Select,
   Table,
 } from '../../components/ui';
+import RangePills from '../../components/common/RangePills';
 import {
   ORDER_STATUSES,
   getOrderStatusMeta,
@@ -38,25 +39,6 @@ import {
   saveAdminOrders,
 } from '../../data/adminOrders';
 import './AdminConsole.css';
-
-const RANGE_OPTIONS = ['All', '7D', '1M', '6M', '1Y'];
-
-function RangePills({ value, onChange }) {
-  return (
-    <div className="cf-admin-range-pills">
-      {RANGE_OPTIONS.map((range) => (
-        <button
-          key={range}
-          type="button"
-          className={`cf-admin-range-pill ${value === range ? 'is-active' : ''}`}
-          onClick={() => onChange(range)}
-        >
-          {range}
-        </button>
-      ))}
-    </div>
-  );
-}
 
 export default function AdminOrdersPage() {
   const navigate = useNavigate();
@@ -111,21 +93,30 @@ export default function AdminOrdersPage() {
     };
 
     const trendOrders = filterByRange(trendRange);
+    const useMonthly = trendRange === '6M' || trendRange === '1Y' || trendRange === 'All';
     const byDate = {};
     trendOrders.forEach((o) => {
-      const datePart = String(o.date || '').split(',')[0].trim() || 'Recent';
-      if (!byDate[datePart]) {
-        byDate[datePart] = { label: datePart, value: 0, count: 0 };
+      const rawDate = String(o.date || '').split(',')[0].trim();
+      const parsed = new Date(rawDate);
+      const label =
+        useMonthly && !Number.isNaN(parsed.getTime())
+          ? parsed.toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })
+          : rawDate || 'Recent';
+      const sortTime =
+        useMonthly && !Number.isNaN(parsed.getTime())
+          ? new Date(parsed.getFullYear(), parsed.getMonth(), 1).getTime()
+          : parsed.getTime() || 0;
+
+      if (!byDate[label]) {
+        byDate[label] = { label, sortTime, value: 0, count: 0 };
       }
       if (o.status !== 'Cancelled') {
-        byDate[datePart].value += Number(o.total || 0);
+        byDate[label].value += Number(o.total || 0);
       }
-      byDate[datePart].count += 1;
+      byDate[label].count += 1;
     });
 
-    const dailySeries = Object.values(byDate).sort(
-      (a, b) => new Date(a.label).getTime() - new Date(b.label).getTime()
-    );
+    const dailySeries = Object.values(byDate).sort((a, b) => a.sortTime - b.sortTime);
 
     const mixOrders = filterByRange(mixRange);
 
@@ -325,7 +316,7 @@ export default function AdminOrdersPage() {
 
       {/* Order Analytics Graphs */}
       <div className="cf-admin-orders-charts-grid">
-        {/* Chart 1: Daily Order Value (Recharts AreaChart) */}
+        {/* Chart 1: Daily Order Value (Recharts BarChart) */}
         <Card>
           <Card.Body>
             <div className="cf-admin-chart-inline-head">
@@ -333,17 +324,11 @@ export default function AdminOrdersPage() {
               <RangePills value={trendRange} onChange={setTrendRange} />
             </div>
             <div className="cf-admin-recharts-box">
-              <ResponsiveContainer width="100%" height={250}>
-                <AreaChart
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart
                   data={chartData.dailySeries}
-                  margin={{ top: 12, right: 14, left: -12, bottom: 0 }}
+                  margin={{ top: 10, right: 12, left: -12, bottom: -4 }}
                 >
-                  <defs>
-                    <linearGradient id="cfOrderTrendGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="var(--cf-accent-primary)" stopOpacity="0.28" />
-                      <stop offset="100%" stopColor="var(--cf-accent-primary)" stopOpacity="0.02" />
-                    </linearGradient>
-                  </defs>
                   <CartesianGrid
                     strokeDasharray="3 3"
                     vertical={false}
@@ -362,7 +347,11 @@ export default function AdminOrdersPage() {
                     tickFormatter={(v) => `₹${Math.round(v / 100) / 10}k`}
                   />
                   <Tooltip
-                    formatter={(value) => [`₹${Number(value).toLocaleString('en-IN')}`, 'Revenue']}
+                    cursor={false}
+                    formatter={(value, _name, item) => [
+                      `₹${Number(value).toLocaleString('en-IN')} (${item?.payload?.count || 0} orders)`,
+                      'Order Value',
+                    ]}
                     contentStyle={{
                       backgroundColor: 'var(--cf-bg-surface)',
                       border: '1px solid var(--cf-border-subtle)',
@@ -370,21 +359,13 @@ export default function AdminOrdersPage() {
                       fontSize: '12px',
                     }}
                   />
-                  <Area
-                    type="monotone"
+                  <Bar
                     dataKey="value"
-                    stroke="var(--cf-accent-primary)"
-                    strokeWidth={2.5}
-                    fill="url(#cfOrderTrendGrad)"
-                    dot={{
-                      r: 4,
-                      fill: 'var(--cf-bg-surface)',
-                      stroke: 'var(--cf-accent-primary)',
-                      strokeWidth: 2.5,
-                    }}
-                    activeDot={{ r: 6, fill: 'var(--cf-accent-primary)' }}
+                    fill="var(--cf-accent-primary)"
+                    radius={[6, 6, 0, 0]}
+                    maxBarSize={44}
                   />
-                </AreaChart>
+                </BarChart>
               </ResponsiveContainer>
             </div>
           </Card.Body>
