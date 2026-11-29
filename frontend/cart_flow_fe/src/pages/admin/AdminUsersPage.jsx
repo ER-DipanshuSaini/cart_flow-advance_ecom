@@ -53,6 +53,8 @@ function buildInitialUserForm(user) {
       lastName: user.lastName || '',
       email: user.email || '',
       phone: user.phone || '',
+      password: '',
+      confirmPassword: '',
       profilePic: user.profilePic || '',
       role: user.role || 'Catalog Manager',
       status: ADMIN_STATUSES.some((s) => s.value === user.status) ? user.status : 'Active',
@@ -63,6 +65,8 @@ function buildInitialUserForm(user) {
     lastName: '',
     email: '',
     phone: '',
+    password: '',
+    confirmPassword: '',
     profilePic: '',
     role: 'Catalog Manager',
     status: 'Active',
@@ -209,6 +213,24 @@ export default function AdminUsersPage() {
     }
     if (!cleanPhone) nextErrors.phone = 'Phone number is required.';
 
+    const cleanPassword = form.password;
+    const cleanConfirm = form.confirmPassword;
+    if (!editingUser) {
+      if (!cleanPassword || cleanPassword.length < 6) {
+        nextErrors.password = 'Password must be at least 6 characters.';
+      }
+      if (cleanConfirm !== cleanPassword) {
+        nextErrors.confirmPassword = 'Passwords do not match.';
+      }
+    } else if (cleanPassword || cleanConfirm) {
+      if (cleanPassword.length < 6) {
+        nextErrors.password = 'New password must be at least 6 characters.';
+      }
+      if (cleanConfirm !== cleanPassword) {
+        nextErrors.confirmPassword = 'Passwords do not match.';
+      }
+    }
+
     if (Object.keys(nextErrors).length > 0) {
       setFormErrors(nextErrors);
       return;
@@ -234,6 +256,7 @@ export default function AdminUsersPage() {
                 lastName: cleanLast,
                 email: cleanEmail,
                 phone: cleanPhone,
+                ...(cleanPassword ? { password: cleanPassword } : {}),
                 profilePic: form.profilePic,
                 role: form.role,
                 status: form.status,
@@ -254,6 +277,7 @@ export default function AdminUsersPage() {
         lastName: cleanLast,
         email: cleanEmail,
         phone: cleanPhone,
+        password: cleanPassword,
         profilePic: form.profilePic,
         role: form.role,
         status: form.status,
@@ -645,6 +669,36 @@ export default function AdminUsersPage() {
                     if (formErrors.phone) setFormErrors((er) => ({ ...er, phone: '' }));
                   }}
                   error={formErrors.phone}
+                />
+              </div>
+
+              <div className="cf-admin-user-modal-row">
+                <Input
+                  label={editingUser ? 'New Password (Optional)' : 'Password'}
+                  type="password"
+                  required={!editingUser}
+                  placeholder={editingUser ? 'Leave blank to keep current' : 'Min. 6 characters'}
+                  value={form.password}
+                  onChange={(e) => {
+                    setForm((prev) => ({ ...prev, password: e.target.value }));
+                    if (formErrors.password) setFormErrors((er) => ({ ...er, password: '' }));
+                  }}
+                  helperText={editingUser ? 'Leave blank to keep existing password' : 'Used to sign in via Admin Login'}
+                  error={formErrors.password}
+                />
+                <Input
+                  label="Confirm Password"
+                  type="password"
+                  required={!editingUser || Boolean(form.password)}
+                  placeholder="Re-enter password"
+                  value={form.confirmPassword}
+                  onChange={(e) => {
+                    setForm((prev) => ({ ...prev, confirmPassword: e.target.value }));
+                    if (formErrors.confirmPassword) {
+                      setFormErrors((er) => ({ ...er, confirmPassword: '' }));
+                    }
+                  }}
+                  error={formErrors.confirmPassword}
                 />
               </div>
 

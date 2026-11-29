@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { ShieldCheck, Key, Lock, ArrowRight, ArrowLeft, Shield, Terminal, Boxes, Truck } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { authenticateAdminAccount } from '../../data/adminUsers';
 import { Button, Input, Badge } from '../../components/ui';
 import './Auth.css';
 
@@ -26,7 +27,14 @@ export default function AdminLoginPage() {
     }
     setLoading(true);
     setTimeout(() => {
-      loginAdmin(adminId, secretKey, selectedRole);
+      const authResult = authenticateAdminAccount(adminId, secretKey);
+      if (authResult.matched && !authResult.ok) {
+        setLoading(false);
+        setError(authResult.error);
+        return;
+      }
+
+      loginAdmin(adminId, secretKey, selectedRole, authResult.matched ? authResult.user : null);
       setLoading(false);
       navigate('/admin/overview');
     }, 600);
@@ -141,10 +149,10 @@ export default function AdminLoginPage() {
             </div>
 
             <Input
-              label="Admin Identifier / Workspace Key"
+              label="Admin Email / Workspace Key"
               type="text"
               required
-              placeholder="e.g. CF-ROOT-ADMIN"
+              placeholder="e.g. CF-ROOT-ADMIN or admin@cartflow.in"
               icon={Key}
               value={adminId}
               onChange={(e) => {

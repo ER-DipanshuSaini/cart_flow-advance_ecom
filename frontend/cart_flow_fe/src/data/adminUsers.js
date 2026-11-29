@@ -219,3 +219,47 @@ export function saveAdminPassword(nextPassword) {
     // ignore storage errors
   }
 }
+
+/**
+ * Verifies an admin login attempt against registered users in localStorage.
+ * Returns { matched: false } if the identifier is a demo workspace key rather than an email.
+ */
+export function authenticateAdminAccount(identifier, password) {
+  const cleanId = String(identifier || '').trim().toLowerCase();
+  if (!cleanId) return { matched: false };
+
+  const users = loadAdminUsers();
+  const user = users.find((u) => u.email.toLowerCase() === cleanId);
+  if (!user) return { matched: false };
+
+  if (user.status === 'Suspended') {
+    return {
+      matched: true,
+      ok: false,
+      error: 'This admin account is suspended. Contact a Super Admin.',
+    };
+  }
+  if (user.status === 'Inactive') {
+    return {
+      matched: true,
+      ok: false,
+      error: 'This admin account is inactive. Ask a Super Admin to activate it.',
+    };
+  }
+
+  const expectedPassword = user.password || getStoredAdminPassword();
+  if (String(password || '') !== expectedPassword) {
+    return {
+      matched: true,
+      ok: false,
+      error: 'Incorrect password for this admin account.',
+    };
+  }
+
+  const updatedUsers = users.map((u) =>
+    u.id === user.id ? { ...u, lastActive: 'Just now' } : u
+  );
+  saveAdminUsers(updatedUsers);
+
+  return { matched: true, ok: true, user };
+}

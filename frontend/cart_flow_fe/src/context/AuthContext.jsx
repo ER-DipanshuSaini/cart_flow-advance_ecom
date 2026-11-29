@@ -117,17 +117,32 @@ export function AuthProvider({ children }) {
   };
 
   // Admin Login / Logout
-  const loginAdmin = (workspaceKey, secretPasskey, role = 'super-admin') => {
+  const loginAdmin = (workspaceKey, secretPasskey, role = 'super-admin', matchedUser = null) => {
+    const resolvedRole = matchedUser
+      ? matchedUser.role === 'Orders & Logistics'
+        ? 'logistics'
+        : 'super-admin'
+      : role;
+    const fullName = matchedUser
+      ? `${matchedUser.firstName} ${matchedUser.lastName}`.trim()
+      : role === 'supplier'
+        ? 'Vanguard Garments Supplier'
+        : role === 'logistics'
+          ? 'Express Logistics Lead'
+          : 'System Administrator';
+
     const newAdmin = {
-      id: 'ADM-' + Math.floor(100 + Math.random() * 900),
-      name: role === 'supplier' ? 'Vanguard Garments Supplier' : role === 'logistics' ? 'Express Logistics Lead' : 'System Administrator',
-      email: `${workspaceKey.toLowerCase()}@cartflow.internal`,
-      role,
+      id: matchedUser?.id || 'ADM-' + Math.floor(100 + Math.random() * 900),
+      name: fullName,
+      email: matchedUser?.email || `${workspaceKey.toLowerCase()}@cartflow.internal`,
+      role: resolvedRole,
+      titleRole: matchedUser?.role || resolvedRole,
+      profilePic: matchedUser?.profilePic || '',
       workspace: 'CartFlow Flagship',
-      avatar: role === 'supplier' ? 'S' : role === 'logistics' ? 'L' : 'B',
+      avatar: fullName.charAt(0).toUpperCase() || 'B',
     };
     setAdminUser(newAdmin);
-    setAdminRole(role);
+    setAdminRole(resolvedRole);
     return newAdmin;
   };
 
