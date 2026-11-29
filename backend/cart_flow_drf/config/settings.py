@@ -28,7 +28,15 @@ INSTALLED_APPS = [
     # Third-party
     "rest_framework",
     "corsheaders",
+    # Local apps
+    "accounts",
+    "catalog",
+    "cart",
+    "orders",
+    "support",
 ]
+
+AUTH_USER_MODEL = "accounts.User"
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",

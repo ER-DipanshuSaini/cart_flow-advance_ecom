@@ -1,0 +1,255 @@
+from django.db import transaction
+from rest_framework import serializers
+
+from .models import (
+    Catalog,
+    Product,
+    ProductCareInstruction,
+    ProductFAQ,
+    ProductImage,
+    ProductSize,
+    ProductVariant,
+    Supplier,
+    WishlistItem,
+)
+
+
+class SupplierSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Supplier
+        fields = ["id", "name", "contact", "address", "created_at"]
+        read_only_fields = ["id", "created_at"]
+
+
+class CatalogSerializer(serializers.ModelSerializer):
+    product_count = serializers.IntegerField(source="products.count", read_only=True)
+
+    class Meta:
+        model = Catalog
+        fields = [
+            "id",
+            "name",
+            "banner_image",
+            "status",
+            "product_count",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = ["id", "created_at", "updated_at"]
+
+
+class ProductCareInstructionSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ProductCareInstruction
+        fields = ["id", "heading", "description"]
+
+
+class ProductFAQSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ProductFAQ
+        fields = ["id", "question", "answer"]
+
+
+class ProductVariantSerializer(serializers.ModelSerializer):
+    effective_price = serializers.DecimalField(
+        max_digits=10, decimal_places=2, read_only=True
+    )
+    stock_status = serializers.ReadOnlyField()
+
+    class Meta:
+        model = ProductVariant
+        fields = [
+            "id",
+            "color",
+            "qty",
+            "effective_price",
+            "stock_status",
+        ]
+
+
+class ProductSizeSerializer(serializers.ModelSerializer):
+    colors = ProductVariantSerializer(many=True)
+
+    class Meta:
+        model = ProductSize
+        fields = ["id", "size", "colors"]
+
+
+class ProductImageSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ProductImage
+        fields = ["id", "image", "alt_text", "is_primary"]
+
+
+class ProductListSerializer(serializers.ModelSerializer):
+    catalog_name = serializers.CharField(
+        source="catalog.name", read_only=True, default=None
+    )
+    supplier_name = serializers.CharField(
+        source="supplier.name", read_only=True, default=None
+    )
+    primary_image = serializers.SerializerMethodField()
+    total_stock = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Product
+        fields = [
+            "id",
+            "title",
+            "catalog",
+            "catalog_name",
+            "supplier",
+            "supplier_name",
+            "selling_price",
+            "mrp",
+            "status",
+            "tags",
+            "primary_image",
+            "total_stock",
+            "created_at",
+        ]
+
+    def get_primary_image(self, obj):
+        img = obj.images.first()
+        if not img or not img.image:
+            return None
+        request = self.context.get("request")
+        return request.build_absolute_uri(img.image.url) if request else img.image.url
+
+    def get_total_stock(self, obj):
+        return sum(v.qty for s in obj.sizes.all() for v in s.colors.all())
+
+
+class ProductDetailSerializer(ProductListSerializer):
+    sizes = ProductSizeSerializer(many=True, read_only=True)
+    images = ProductImageSerializer(many=True, read_only=True)
+    care_instructions = ProductCareInstructionSerializer(many=True, read_only=True)
+    faqs = ProductFAQSerializer(many=True, read_only=True)
+
+    class Meta(ProductListSerializer.Meta):
+        fields = ProductListSerializer.Meta.fields + [
+            "short_description",
+            "description",
+            "default_size",
+            "care_instructions",
+            "faqs",
+            "sizes",
+            "images",
+            "updated_at",
+        ]
+
+
+def _replace_nested_rows(model_cls, product, rows):
+    model_cls.objects.filter(product=product).delete()
+    model_cls.objects.bulk_create([model_cls(product=product, **row) for row in rows])
+
+
+def _replace_product_sizes(product, sizes_data):
+    ProductSize.objects.filter(product=product).delete()
+    for size_entry in sizes_data:
+        colors_data = size_entry.get("colors", [])
+        ps = ProductSize.objects.create(product=product, size=size_entry["size"])
+        ProductVariant.objects.bulk_create(
+            [ProductVariant(product_size=ps, **c) for c in colors_data]
+        )
+
+
+class AdminProductWriteSerializer(serializers.ModelSerializer):
+    sizes = ProductSizeSerializer(many=True, required=False)
+    care_instructions = ProductCareInstructionSerializer(many=True, required=False)
+    faqs = ProductFAQSerializer(many=True, required=False)
+
+    class Meta:
+        model = Product
+        fields = [
+            "id",
+            "catalog",
+            "supplier",
+            "title",
+            "selling_price",
+            "mrp",
+            "short_description",
+            "description",
+            "tags",
+            "default_size",
+            "status",
+            "sizes",
+            "care_instructions",
+            "faqs",
+        ]
+
+    @transaction.atomic
+    def create(self, validated_data):
+        sizes_data = validated_data.pop("sizes", [])
+        care_data = validated_data.pop("care_instructions", [])
+        faqs_data = validated_data.pop("faqs", [])
+        product = Product.objects.create(**validated_data)
+        _replace_product_sizes(product, sizes_data)
+        _replace_nested_rows(ProductCareInstruction, product, care_data)
+        _replace_nested_rows(ProductFAQ, product, faqs_data)
+        return product
+
+    @transaction.atomic
+    def update(self, instance, validated_data):
+        sizes_data = validated_data.pop("sizes", None)
+        care_data = validated_data.pop("care_instructions", None)
+        faqs_data = validated_data.pop("faqs", None)
+        for attr, val in validated_data.items():
+            setattr(instance, attr, val)
+        instance.save()
+
+        if sizes_data is not None:
+            _replace_product_sizes(instance, sizes_data)
+        if care_data is not None:
+            _replace_nested_rows(ProductCareInstruction, instance, care_data)
+        if faqs_data is not None:
+            _replace_nested_rows(ProductFAQ, instance, faqs_data)
+        return instance
+
+
+class AdminInventoryVariantSerializer(serializers.ModelSerializer):
+    product_id = serializers.IntegerField(source="product_size.product.id", read_only=True)
+    product_title = serializers.CharField(source="product_size.product.title", read_only=True)
+    catalog_name = serializers.CharField(
+        source="product_size.product.catalog.name", read_only=True, default=None
+    )
+    size = serializers.CharField(source="product_size.size", read_only=True)
+    effective_price = serializers.DecimalField(
+        max_digits=10, decimal_places=2, read_only=True
+    )
+    stock_status = serializers.ReadOnlyField()
+
+    class Meta:
+        model = ProductVariant
+        fields = [
+            "id",
+            "product_id",
+            "product_title",
+            "catalog_name",
+            "size",
+            "color",
+            "qty",
+            "effective_price",
+            "stock_status",
+            "updated_at",
+        ]
+        read_only_fields = [
+            "id",
+            "size",
+            "color",
+            "updated_at",
+        ]
+
+
+class WishlistItemSerializer(serializers.ModelSerializer):
+    product = ProductListSerializer(read_only=True)
+    product_id = serializers.PrimaryKeyRelatedField(
+        queryset=Product.objects.filter(status=Product.Status.ACTIVE),
+        source="product",
+        write_only=True,
+    )
+
+    class Meta:
+        model = WishlistItem
+        fields = ["id", "product", "product_id", "created_at"]
+        read_only_fields = ["id", "created_at"]
