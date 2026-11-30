@@ -28,6 +28,7 @@ INSTALLED_APPS = [
     # Third-party
     "rest_framework",
     "corsheaders",
+    "drf_spectacular",
     # Local apps
     "accounts",
     "catalog",
@@ -37,6 +38,7 @@ INSTALLED_APPS = [
 ]
 
 AUTH_USER_MODEL = "accounts.User"
+
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
@@ -132,6 +134,16 @@ REST_FRAMEWORK = {
     "EXCEPTION_HANDLER": "config.responses.standard_exception_handler",
     "DEFAULT_PAGINATION_CLASS": "config.responses.StandardPagination",
     "PAGE_SIZE": 20,
+    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+}
+
+SPECTACULAR_SETTINGS = {
+    "TITLE": "CartFlow REST API",
+    "DESCRIPTION": "Enterprise E-Commerce Backend API (Accounts, Catalog, Cart, Orders, Support)",
+    "VERSION": "1.0.0",
+    "SERVE_INCLUDE_SCHEMA": False,
+    "SERVE_PERMISSIONS": ["rest_framework.permissions.AllowAny"],
+    "COMPONENT_SPLIT_REQUEST": True,
 }
 
 # SimpleJWT
