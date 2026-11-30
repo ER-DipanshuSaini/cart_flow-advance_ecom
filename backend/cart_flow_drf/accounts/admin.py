@@ -1,7 +1,7 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 
-from .models import CustomerAddress, User
+from .models import CustomerAddress, EmailOTP, User
 
 
 @admin.register(User)
@@ -34,3 +34,10 @@ class CustomerAddressAdmin(admin.ModelAdmin):
     list_display = ("user", "label", "full_name", "city", "pincode", "is_default")
     list_filter = ("label", "state")
     search_fields = ("user__email", "full_name", "city", "pincode")
+
+
+@admin.register(EmailOTP)
+class EmailOTPAdmin(admin.ModelAdmin):
+    list_display = ("user", "purpose", "code", "send_count", "is_verified", "expires_at")
+    list_filter = ("purpose", "is_verified")
+    search_fields = ("user__email",)

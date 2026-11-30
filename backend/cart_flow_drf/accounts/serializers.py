@@ -2,7 +2,8 @@ from django.contrib.auth import authenticate
 from django.contrib.auth.password_validation import validate_password
 from rest_framework import serializers
 
-from .models import CustomerAddress, User
+from .models import CustomerAddress, EmailOTP, User
+from .services import read_password_reset_token
 
 
 class UserSummarySerializer(serializers.ModelSerializer):
@@ -29,6 +30,54 @@ class UserSummarySerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
+class EmailOnlySerializer(serializers.Serializer):
+    email = serializers.EmailField()
+
+    def validate_email(self, value):
+        return value.strip().lower()
+
+
+class VerifyOTPSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+    otp = serializers.IntegerField(min_value=100000, max_value=999999)
+
+    def validate_email(self, value):
+        return value.strip().lower()
+
+
+class ResetPasswordSerializer(serializers.Serializer):
+    reset_token = serializers.CharField()
+    new_password = serializers.CharField(write_only=True, min_length=6)
+    confirm_password = serializers.CharField(write_only=True, min_length=6)
+
+    def validate(self, attrs):
+        if attrs["new_password"] != attrs["confirm_password"]:
+            raise serializers.ValidationError(
+                {"confirm_password": ["Passwords do not match."]}
+            )
+        user_id = read_password_reset_token(attrs["reset_token"])
+        if not user_id:
+            raise serializers.ValidationError(
+                "Reset session is invalid or expired. Please verify OTP again."
+            )
+        user = User.objects.filter(
+            pk=user_id, user_type=User.UserType.CUSTOMER
+        ).first()
+        otp_record = EmailOTP.objects.filter(
+            user=user,
+            purpose=EmailOTP.Purpose.FORGOT_PASSWORD,
+            is_verified=True,
+        ).first()
+        if not user or not otp_record:
+            raise serializers.ValidationError(
+                "Reset session is invalid or expired. Please verify OTP again."
+            )
+        validate_password(attrs["new_password"], user=user)
+        attrs["user"] = user
+        attrs["otp_record"] = otp_record
+        return attrs
+
+
 class CustomerRegisterSerializer(serializers.Serializer):
     first_name = serializers.CharField(max_length=80)
     last_name = serializers.CharField(
@@ -43,7 +92,8 @@ class CustomerRegisterSerializer(serializers.Serializer):
 
     def validate_email(self, value):
         clean_email = value.strip().lower()
-        if User.objects.filter(email=clean_email).exists():
+        existing = User.objects.filter(email=clean_email).first()
+        if existing and existing.status != User.AccountStatus.UNVERIFIED:
             raise serializers.ValidationError(
                 "An account with this email already exists."
             )
@@ -59,9 +109,22 @@ class CustomerRegisterSerializer(serializers.Serializer):
 
     def create(self, validated_data):
         validated_data.pop("confirm_password")
+        password = validated_data.pop("password")
+        email = validated_data["email"]
+        existing = User.objects.filter(
+            email=email, status=User.AccountStatus.UNVERIFIED
+        ).first()
+        if existing:
+            for attr, val in validated_data.items():
+                setattr(existing, attr, val)
+            existing.set_password(password)
+            existing.save()
+            return existing
+
         return User.objects.create_user(
+            password=password,
             user_type=User.UserType.CUSTOMER,
-            status=User.AccountStatus.ACTIVE,
+            status=User.AccountStatus.UNVERIFIED,
             **validated_data,
         )
 
@@ -86,6 +149,10 @@ class LoginSerializer(serializers.Serializer):
                 "Account is not authorized for this portal."
             )
 
+        if user.status == User.AccountStatus.UNVERIFIED:
+            raise serializers.ValidationError(
+                "Account is not verified. Please verify your email OTP."
+            )
         if user.status == User.AccountStatus.SUSPENDED:
             raise serializers.ValidationError(
                 "This account is suspended. Contact support."

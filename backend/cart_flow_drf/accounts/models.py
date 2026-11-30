@@ -20,6 +20,7 @@ class User(AbstractBaseUser, PermissionsMixin):
         SUPPORT_LEAD = "Support Lead", "Support Lead"
 
     class AccountStatus(models.TextChoices):
+        UNVERIFIED = "Unverified", "Unverified"
         ACTIVE = "Active", "Active"
         INACTIVE = "Inactive", "Inactive"
         SUSPENDED = "Suspended", "Suspended"
@@ -120,6 +121,39 @@ class CustomerAddress(models.Model):
                 CustomerAddress.objects.filter(user=self.user, is_default=True).exclude(
                     pk=self.pk
                 ).update(is_default=False)
-            elif not CustomerAddress.objects.filter(user=self.user).exclude(pk=self.pk).exists():
+            elif (
+                not CustomerAddress.objects.filter(user=self.user)
+                .exclude(pk=self.pk)
+                .exists()
+            ):
                 self.is_default = True
             super().save(*args, **kwargs)
+
+
+class EmailOTP(models.Model):
+    """Email OTP linked to a user for registration or password reset."""
+
+    class Purpose(models.TextChoices):
+        REGISTER = "register", "Register"
+        FORGOT_PASSWORD = "forgot_password", "Forgot Password"
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="otps")
+    purpose = models.CharField(max_length=24, choices=Purpose.choices, db_index=True)
+    code = models.PositiveIntegerField()
+    send_count = models.PositiveIntegerField(default=0)
+    attempts = models.PositiveIntegerField(default=0)
+    is_verified = models.BooleanField(default=False)
+    expires_at = models.DateTimeField()
+    updated_at = models.DateTimeField(auto_now=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "purpose"],
+                name="unique_user_otp_purpose",
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.user.email} ({self.purpose})"

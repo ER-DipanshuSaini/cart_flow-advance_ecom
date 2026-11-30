@@ -8,7 +8,7 @@ from rest_framework_simplejwt.views import TokenRefreshView
 
 from config.responses import api_error, api_success
 
-from .models import CustomerAddress, User
+from .models import CustomerAddress, EmailOTP, User
 from .permissions import IsActiveAdminUser, IsActiveCustomer, IsSuperAdmin
 from .serializers import (
     AdminCustomerDetailSerializer,
@@ -16,10 +16,33 @@ from .serializers import (
     ChangePasswordSerializer,
     CustomerAddressSerializer,
     CustomerRegisterSerializer,
+    EmailOnlySerializer,
     LoginSerializer,
     ProfileUpdateSerializer,
+    ResetPasswordSerializer,
     UserSummarySerializer,
+    VerifyOTPSerializer,
 )
+from .services import (
+    issue_user_otp,
+    make_password_reset_token,
+    verify_user_otp,
+)
+
+
+def _send_otp_response(user, purpose, success_status=status.HTTP_200_OK):
+    ok, result, retry_after = issue_user_otp(user, purpose)
+    if not ok:
+        return api_error(
+            message=result,
+            errors={"retry_after_seconds": retry_after},
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+        )
+    return api_success(
+        data=result,
+        message="OTP generated (check server terminal).",
+        status_code=success_status,
+    )
 
 
 def _build_auth_response(user, request, message, status_code=status.HTTP_200_OK):
@@ -45,11 +68,62 @@ class CustomerRegisterView(APIView):
         serializer = CustomerRegisterSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         user = serializer.save()
+        return _send_otp_response(
+            user, EmailOTP.Purpose.REGISTER, success_status=status.HTTP_201_CREATED
+        )
+
+
+class RegisterResendOTPView(APIView):
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        serializer = EmailOnlySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        email = serializer.validated_data["email"]
+        user = User.objects.filter(
+            email=email, status=User.AccountStatus.UNVERIFIED
+        ).first()
+        if not user:
+            return api_error(
+                message="No unverified registration found for this email.",
+                status_code=status.HTTP_404_NOT_FOUND,
+            )
+        return _send_otp_response(user, EmailOTP.Purpose.REGISTER)
+
+
+class RegisterVerifyOTPView(APIView):
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        serializer = VerifyOTPSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        email = serializer.validated_data["email"]
+        otp = serializer.validated_data["otp"]
+
+        user = User.objects.filter(
+            email=email, status=User.AccountStatus.UNVERIFIED
+        ).first()
+        if not user:
+            return api_error(
+                message="No unverified registration found for this email.",
+                status_code=status.HTTP_404_NOT_FOUND,
+            )
+
+        ok, result = verify_user_otp(user, EmailOTP.Purpose.REGISTER, otp)
+        if not ok:
+            return api_error(
+                message=result,
+                errors={"otp": [result]},
+                status_code=status.HTTP_400_BAD_REQUEST,
+            )
+
+        user.status = User.AccountStatus.ACTIVE
+        user.save(update_fields=["status", "updated_at"])
+        result.delete()
         return _build_auth_response(
             user,
             request,
-            message="Customer account created successfully.",
-            status_code=status.HTTP_201_CREATED,
+            message="Email verified. Account activated successfully.",
         )
 
 
@@ -85,6 +159,79 @@ class AdminLoginView(APIView):
         )
 
 
+class ForgotPasswordSendOTPView(APIView):
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        serializer = EmailOnlySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        email = serializer.validated_data["email"]
+        user = User.objects.filter(
+            email=email, user_type=User.UserType.CUSTOMER
+        ).first()
+        if not user:
+            return api_error(
+                message="No customer account found with this email.",
+                status_code=status.HTTP_404_NOT_FOUND,
+            )
+        if user.status != User.AccountStatus.ACTIVE:
+            return api_error(
+                message="This account is not active. Contact support.",
+                status_code=status.HTTP_403_FORBIDDEN,
+            )
+        return _send_otp_response(user, EmailOTP.Purpose.FORGOT_PASSWORD)
+
+
+class ForgotPasswordVerifyOTPView(APIView):
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        serializer = VerifyOTPSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        email = serializer.validated_data["email"]
+        otp = serializer.validated_data["otp"]
+
+        user = User.objects.filter(
+            email=email,
+            user_type=User.UserType.CUSTOMER,
+            status=User.AccountStatus.ACTIVE,
+        ).first()
+        if not user:
+            return api_error(
+                message="No active customer account found with this email.",
+                status_code=status.HTTP_404_NOT_FOUND,
+            )
+
+        ok, result = verify_user_otp(user, EmailOTP.Purpose.FORGOT_PASSWORD, otp)
+        if not ok:
+            return api_error(
+                message=result,
+                errors={"otp": [result]},
+                status_code=status.HTTP_400_BAD_REQUEST,
+            )
+        return api_success(
+            data={"email": email, "reset_token": make_password_reset_token(user)},
+            message="OTP verified. You can now set a new password.",
+        )
+
+
+class ForgotPasswordResetView(APIView):
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        serializer = ResetPasswordSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user = serializer.validated_data["user"]
+        otp_record = serializer.validated_data["otp_record"]
+        user.set_password(serializer.validated_data["new_password"])
+        user.save(update_fields=["password", "updated_at"])
+        otp_record.delete()
+        return api_success(
+            data=None,
+            message="Password reset successfully. Please sign in with your new password.",
+        )
+
+
 class TokenRefreshAPIView(TokenRefreshView):
     permission_classes = [AllowAny]
 
@@ -113,7 +260,9 @@ class MeProfileView(APIView):
 
 class ChangePasswordView(APIView):
     def post(self, request):
-        serializer = ChangePasswordSerializer(data=request.data, context={"request": request})
+        serializer = ChangePasswordSerializer(
+            data=request.data, context={"request": request}
+        )
         serializer.is_valid(raise_exception=True)
         request.user.set_password(serializer.validated_data["new_password"])
         request.user.save(update_fields=["password", "updated_at"])
@@ -206,7 +355,9 @@ class AdminCustomerViewSet(viewsets.ReadOnlyModelViewSet):
         return UserSummarySerializer
 
     def get_queryset(self):
-        qs = User.objects.filter(user_type=User.UserType.CUSTOMER).prefetch_related("addresses")
+        qs = User.objects.filter(user_type=User.UserType.CUSTOMER).prefetch_related(
+            "addresses"
+        )
         account_status = self.request.query_params.get("status")
         search = self.request.query_params.get("search", "").strip()
         if account_status and account_status != "all":
