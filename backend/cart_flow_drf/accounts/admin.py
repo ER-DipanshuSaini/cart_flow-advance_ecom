@@ -38,6 +38,6 @@ class CustomerAddressAdmin(admin.ModelAdmin):
 
 @admin.register(EmailOTP)
 class EmailOTPAdmin(admin.ModelAdmin):
-    list_display = ("user", "purpose", "code", "send_count", "is_verified", "expires_at")
-    list_filter = ("purpose", "is_verified")
+    list_display = ("user", "purpose", "code", "send_count", "is_verified", "is_used", "expires_at", "created_at")
+    list_filter = ("purpose", "is_verified", "is_used")
     search_fields = ("user__email",)

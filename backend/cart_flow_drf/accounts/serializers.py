@@ -2,8 +2,8 @@ from django.contrib.auth import authenticate
 from django.contrib.auth.password_validation import validate_password
 from rest_framework import serializers
 
-from .models import CustomerAddress, EmailOTP, User
-from .services import read_password_reset_token
+from .models import CustomerAddress, User
+from .services import is_protected_super_admin
 
 
 class UserSummarySerializer(serializers.ModelSerializer):
@@ -55,26 +55,6 @@ class ResetPasswordSerializer(serializers.Serializer):
             raise serializers.ValidationError(
                 {"confirm_password": ["Passwords do not match."]}
             )
-        user_id = read_password_reset_token(attrs["reset_token"])
-        if not user_id:
-            raise serializers.ValidationError(
-                "Reset session is invalid or expired. Please verify OTP again."
-            )
-        user = User.objects.filter(
-            pk=user_id, user_type=User.UserType.CUSTOMER
-        ).first()
-        otp_record = EmailOTP.objects.filter(
-            user=user,
-            purpose=EmailOTP.Purpose.FORGOT_PASSWORD,
-            is_verified=True,
-        ).first()
-        if not user or not otp_record:
-            raise serializers.ValidationError(
-                "Reset session is invalid or expired. Please verify OTP again."
-            )
-        validate_password(attrs["new_password"], user=user)
-        attrs["user"] = user
-        attrs["otp_record"] = otp_record
         return attrs
 
 
@@ -91,13 +71,7 @@ class CustomerRegisterSerializer(serializers.Serializer):
     confirm_password = serializers.CharField(write_only=True, min_length=6)
 
     def validate_email(self, value):
-        clean_email = value.strip().lower()
-        existing = User.objects.filter(email=clean_email).first()
-        if existing and existing.status != User.AccountStatus.UNVERIFIED:
-            raise serializers.ValidationError(
-                "An account with this email already exists."
-            )
-        return clean_email
+        return value.strip().lower()
 
     def validate(self, attrs):
         if attrs["password"] != attrs["confirm_password"]:
@@ -106,27 +80,6 @@ class CustomerRegisterSerializer(serializers.Serializer):
             )
         validate_password(attrs["password"])
         return attrs
-
-    def create(self, validated_data):
-        validated_data.pop("confirm_password")
-        password = validated_data.pop("password")
-        email = validated_data["email"]
-        existing = User.objects.filter(
-            email=email, status=User.AccountStatus.UNVERIFIED
-        ).first()
-        if existing:
-            for attr, val in validated_data.items():
-                setattr(existing, attr, val)
-            existing.set_password(password)
-            existing.save()
-            return existing
-
-        return User.objects.create_user(
-            password=password,
-            user_type=User.UserType.CUSTOMER,
-            status=User.AccountStatus.UNVERIFIED,
-            **validated_data,
-        )
 
 
 class LoginSerializer(serializers.Serializer):
@@ -275,7 +228,7 @@ class AdminUserManageSerializer(serializers.ModelSerializer):
         if self.instance:
             next_role = attrs.get("admin_role", self.instance.admin_role)
             next_status = attrs.get("status", self.instance.status)
-            if self._is_protected_super_admin(self.instance) and (
+            if is_protected_super_admin(self.instance) and (
                 next_role != User.AdminRole.SUPER_ADMIN
                 or next_status != User.AccountStatus.ACTIVE
             ):
@@ -284,20 +237,6 @@ class AdminUserManageSerializer(serializers.ModelSerializer):
                 )
         return attrs
 
-    @staticmethod
-    def _is_protected_super_admin(user):
-        if (
-            user.admin_role == User.AdminRole.SUPER_ADMIN
-            and user.status == User.AccountStatus.ACTIVE
-        ):
-            active_count = User.objects.filter(
-                user_type=User.UserType.ADMIN,
-                admin_role=User.AdminRole.SUPER_ADMIN,
-                status=User.AccountStatus.ACTIVE,
-            ).count()
-            return active_count <= 1
-        return False
-
     def create(self, validated_data):
         validated_data.pop("confirm_password", None)
         password = validated_data.pop("password")
@@ -305,7 +244,7 @@ class AdminUserManageSerializer(serializers.ModelSerializer):
 
     def update(self, instance, validated_data):
         validated_data.pop("confirm_password", None)
-        validated_data.pop("email", None)  # email stays immutable after creation
+        validated_data.pop("email", None)
         password = validated_data.pop("password", "")
         for attr, val in validated_data.items():
             setattr(instance, attr, val)

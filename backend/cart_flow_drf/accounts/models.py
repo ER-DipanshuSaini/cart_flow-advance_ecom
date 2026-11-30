@@ -143,17 +143,12 @@ class EmailOTP(models.Model):
     send_count = models.PositiveIntegerField(default=0)
     attempts = models.PositiveIntegerField(default=0)
     is_verified = models.BooleanField(default=False)
+    is_used = models.BooleanField(default=False)
     expires_at = models.DateTimeField()
-    updated_at = models.DateTimeField(auto_now=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        constraints = [
-            models.UniqueConstraint(
-                fields=["user", "purpose"],
-                name="unique_user_otp_purpose",
-            )
-        ]
+        ordering = ["-created_at"]
 
     def __str__(self):
         return f"{self.user.email} ({self.purpose})"
