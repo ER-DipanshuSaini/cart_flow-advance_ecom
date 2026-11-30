@@ -14,7 +14,7 @@ export default function LoginPage() {
   const navigate = useNavigate();
   const { toasts, addToast, removeToast } = useAuthToasts();
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     if (!email.trim()) {
       addToast('error', 'Email Required', 'Please enter your email address.');
@@ -30,18 +30,15 @@ export default function LoginPage() {
     }
 
     setLoading(true);
-    setTimeout(() => {
-      loginCustomer(email.trim(), password);
-      setLoading(false);
+    try {
+      await loginCustomer(email.trim(), password);
       addToast('success', 'Welcome Back', 'Signed in successfully.');
-      setTimeout(() => navigate('/account'), 450);
-    }, 450);
-  };
-
-  const handleGoogleLogin = () => {
-    loginCustomer('vikram.roy@cartflow.luxury', 'google-oauth');
-    addToast('success', 'Google Sign-In', 'Signed in with Google.');
-    setTimeout(() => navigate('/account'), 400);
+      setTimeout(() => navigate('/account'), 350);
+    } catch (err) {
+      addToast('error', 'Sign In Failed', err.message || 'Invalid email or password.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -111,7 +108,7 @@ export default function LoginPage() {
         </Button>
       </form>
 
-      <GoogleAuthButton onClick={handleGoogleLogin} />
+      <GoogleAuthButton />
     </AuthLayout>
   );
 }

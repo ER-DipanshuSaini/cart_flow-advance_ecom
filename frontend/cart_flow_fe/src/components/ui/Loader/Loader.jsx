@@ -2,14 +2,19 @@ import React from 'react';
 import './Loader.css';
 
 /**
- * Modern Wave Equalizer Loader (Matching reference design)
- * Clean, cybernetic wave bars with smooth height oscillation
+ * Modern Wave Equalizer Loader
+ * Supports size ('sm' | 'md') and variant ('primary' | 'light')
  */
 export default function WaveLoader({
+  size = 'md',
+  variant = 'primary',
   className = '',
 }) {
   return (
-    <div className={`cf-wave-loader ${className}`} aria-label="Loading...">
+    <div
+      className={`cf-wave-loader cf-wave-loader-${size} cf-wave-loader-${variant} ${className}`}
+      aria-label="Loading..."
+    >
       <span className="cf-wave-bar" style={{ animationDelay: '0ms' }} />
       <span className="cf-wave-bar" style={{ animationDelay: '140ms' }} />
       <span className="cf-wave-bar" style={{ animationDelay: '280ms' }} />

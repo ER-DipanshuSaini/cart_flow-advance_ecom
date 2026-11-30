@@ -1,15 +1,19 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Mail, Lock, ArrowRight, Check } from 'lucide-react';
+import {
+  forgotPasswordResetApi,
+  forgotPasswordSendOtpApi,
+  forgotPasswordVerifyOtpApi,
+} from '../../services/accountsApi';
 import { Button, Input, OtpVerification } from '../../components/ui';
 import AuthLayout, { isValidEmail, useAuthToasts } from './AuthLayout';
-
-const generateOtp = () => String(Math.floor(100000 + Math.random() * 900000));
 
 export default function ForgotPasswordPage() {
   const [step, setStep] = useState('email'); // 'email' | 'otp' | 'reset'
   const [email, setEmail] = useState('');
-  const [generatedOtp, setGeneratedOtp] = useState('');
+  const [resetToken, setResetToken] = useState('');
+  const [cooldown, setCooldown] = useState(30);
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -17,7 +21,7 @@ export default function ForgotPasswordPage() {
   const navigate = useNavigate();
   const { toasts, addToast, removeToast } = useAuthToasts();
 
-  const handleSendOtp = (e) => {
+  const handleSendOtp = async (e) => {
     e.preventDefault();
     if (!email.trim()) {
       addToast('error', 'Email Required', 'Please enter your registered email address.');
@@ -29,40 +33,58 @@ export default function ForgotPasswordPage() {
     }
 
     setLoading(true);
-    const otpCode = generateOtp();
-    setTimeout(() => {
-      setGeneratedOtp(otpCode);
-      setLoading(false);
+    try {
+      const res = await forgotPasswordSendOtpApi(email.trim());
+      setCooldown(res.data?.cooldown_seconds || 30);
       setStep('otp');
-      addToast('info', 'OTP Sent', `A 6-digit reset OTP (${otpCode}) has been sent to ${email.trim()}.`);
-    }, 450);
+      addToast('info', 'OTP Sent', `Reset OTP generated for ${email.trim()} (check email).`);
+    } catch (err) {
+      if (err.errors?.retry_after_seconds) {
+        setCooldown(err.errors.retry_after_seconds);
+        setStep('otp');
+      }
+      addToast('error', 'Request Failed', err.message || 'Could not send reset OTP.');
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const handleVerifyOtp = (enteredOtp) => {
+  const handleVerifyOtp = async (enteredOtp) => {
     if (enteredOtp.length !== 6) {
       addToast('error', 'Incomplete OTP', 'Please enter all 6 digits of the OTP.');
       return;
     }
-    if (enteredOtp !== generatedOtp) {
-      addToast('error', 'Invalid OTP', 'The OTP you entered is incorrect. Please try again.');
-      return;
-    }
 
     setLoading(true);
-    setTimeout(() => {
-      setLoading(false);
+    try {
+      const res = await forgotPasswordVerifyOtpApi({
+        email: email.trim(),
+        otp: Number(enteredOtp),
+      });
+      setResetToken(res.data?.reset_token || '');
       setStep('reset');
       addToast('success', 'OTP Verified', 'Please set your new password.');
-    }, 400);
+    } catch (err) {
+      addToast('error', 'Verification Failed', err.message || 'Invalid OTP code.');
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const handleResendOtp = () => {
-    const newCode = generateOtp();
-    setGeneratedOtp(newCode);
-    addToast('info', 'OTP Resent', `New 6-digit OTP (${newCode}) sent to ${email.trim()}.`);
+  const handleResendOtp = async () => {
+    try {
+      const res = await forgotPasswordSendOtpApi(email.trim());
+      setCooldown(res.data?.cooldown_seconds || 30);
+      addToast('info', 'OTP Resent', `New OTP generated for ${email.trim()} (check email).`);
+    } catch (err) {
+      if (err.errors?.retry_after_seconds) {
+        setCooldown(err.errors.retry_after_seconds);
+      }
+      addToast('error', 'Resend Blocked', err.message || 'Could not resend OTP.');
+    }
   };
 
-  const handleResetPassword = (e) => {
+  const handleResetPassword = async (e) => {
     e.preventDefault();
     if (!newPassword || newPassword.length < 6) {
       addToast('error', 'Weak Password', 'New password must be at least 6 characters.');
@@ -74,11 +96,19 @@ export default function ForgotPasswordPage() {
     }
 
     setLoading(true);
-    setTimeout(() => {
-      setLoading(false);
+    try {
+      await forgotPasswordResetApi({
+        reset_token: resetToken,
+        new_password: newPassword,
+        confirm_password: confirmPassword,
+      });
       addToast('success', 'Password Reset', 'Your password has been updated. Please sign in.');
-      setTimeout(() => navigate('/login'), 600);
-    }, 450);
+      setTimeout(() => navigate('/login'), 450);
+    } catch (err) {
+      addToast('error', 'Reset Failed', err.message || 'Could not update password.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   const stepSubheadings = {
@@ -141,6 +171,7 @@ export default function ForgotPasswordPage() {
           onVerify={handleVerifyOtp}
           onResend={handleResendOtp}
           onBack={() => setStep('email')}
+          resendCooldown={cooldown}
           loading={loading}
           submitLabel="Verify OTP"
         />

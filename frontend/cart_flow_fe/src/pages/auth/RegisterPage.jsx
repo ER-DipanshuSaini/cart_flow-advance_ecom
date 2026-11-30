@@ -1,27 +1,28 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Mail, Lock, User, UserPlus } from 'lucide-react';
+import { Mail, Lock, User, UserPlus, Phone } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { resendRegisterOtpApi } from '../../services/accountsApi';
 import { Button, Input, Toggle, OtpVerification } from '../../components/ui';
 import AuthLayout, { GoogleAuthButton, isValidEmail, useAuthToasts } from './AuthLayout';
-
-const generateOtp = () => String(Math.floor(100000 + Math.random() * 900000));
 
 export default function RegisterPage() {
   const [step, setStep] = useState('details'); // 'details' | 'otp'
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [agreeTerms, setAgreeTerms] = useState(false);
-  const [generatedOtp, setGeneratedOtp] = useState('');
+  const [cooldown, setCooldown] = useState(30);
   const [loading, setLoading] = useState(false);
 
-  const { registerCustomer, loginCustomer } = useAuth();
+  const { registerCustomer, verifyRegisterOtp } = useAuth();
   const navigate = useNavigate();
   const { toasts, addToast, removeToast } = useAuthToasts();
 
-  const handleDetailsSubmit = (e) => {
+  const handleDetailsSubmit = async (e) => {
     e.preventDefault();
     if (!firstName.trim()) {
       addToast('error', 'First Name Required', 'Please enter your first name.');
@@ -35,51 +36,71 @@ export default function RegisterPage() {
       addToast('error', 'Weak Password', 'Password must be at least 6 characters long.');
       return;
     }
+    if (password !== confirmPassword) {
+      addToast('error', 'Password Mismatch', 'Password and confirm password do not match.');
+      return;
+    }
     if (!agreeTerms) {
       addToast('error', 'Terms Required', 'Please accept the Terms of Service to continue.');
       return;
     }
 
     setLoading(true);
-    const otpCode = generateOtp();
-    setTimeout(() => {
-      setGeneratedOtp(otpCode);
-      setLoading(false);
+    try {
+      const data = await registerCustomer({
+        firstName: firstName.trim(),
+        lastName: lastName.trim(),
+        email: email.trim(),
+        phone: phone.trim(),
+        password,
+        confirmPassword,
+      });
+      setCooldown(data?.cooldown_seconds || 30);
       setStep('otp');
-      addToast('info', 'Verification OTP Sent', `A 6-digit OTP (${otpCode}) has been sent to ${email.trim()}.`);
-    }, 450);
+      addToast('info', 'OTP Sent', `Verification OTP sent for ${email.trim()} (check emails).`);
+    } catch (err) {
+      if (err.errors?.retry_after_seconds) {
+        setCooldown(err.errors.retry_after_seconds);
+        setStep('otp');
+      }
+      addToast('error', 'Registration Failed', err.message || 'Could not start registration.');
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const handleVerifyOtp = (enteredOtp) => {
+  const handleVerifyOtp = async (enteredOtp) => {
     if (enteredOtp.length !== 6) {
       addToast('error', 'Incomplete OTP', 'Please enter all 6 digits of your verification code.');
       return;
     }
-    if (enteredOtp !== generatedOtp) {
-      addToast('error', 'Invalid OTP', 'The verification code does not match. Please try again.');
-      return;
-    }
 
     setLoading(true);
-    setTimeout(() => {
-      const fullName = [firstName.trim(), lastName.trim()].filter(Boolean).join(' ');
-      registerCustomer(fullName, email.trim(), password);
-      setLoading(false);
+    try {
+      await verifyRegisterOtp({
+        email: email.trim(),
+        otp: Number(enteredOtp),
+      });
       addToast('success', 'Account Verified', 'Welcome to CartFlow! Redirecting to your dashboard.');
-      setTimeout(() => navigate('/account'), 500);
-    }, 450);
+      setTimeout(() => navigate('/account'), 350);
+    } catch (err) {
+      addToast('error', 'Verification Failed', err.message || 'Invalid OTP code.');
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const handleResendOtp = () => {
-    const newCode = generateOtp();
-    setGeneratedOtp(newCode);
-    addToast('info', 'OTP Resent', `New 6-digit verification code (${newCode}) sent to ${email.trim()}.`);
-  };
-
-  const handleGoogleRegister = () => {
-    loginCustomer('vikram.roy@cartflow.luxury', 'google-oauth');
-    addToast('success', 'Google Sign-Up', 'Account connected with Google.');
-    setTimeout(() => navigate('/account'), 400);
+  const handleResendOtp = async () => {
+    try {
+      const res = await resendRegisterOtpApi(email.trim());
+      setCooldown(res.data?.cooldown_seconds || 30);
+      addToast('info', 'OTP Resent', `New OTP generated for ${email.trim()} (check email).`);
+    } catch (err) {
+      if (err.errors?.retry_after_seconds) {
+        setCooldown(err.errors.retry_after_seconds);
+      }
+      addToast('error', 'Resend Blocked', err.message || 'Could not resend OTP.');
+    }
   };
 
   return (
@@ -143,14 +164,34 @@ export default function RegisterPage() {
             />
 
             <Input
-              label="Password"
-              type="password"
-              required
-              placeholder="At least 6 characters"
-              icon={Lock}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              label="Phone Number (Optional)"
+              type="tel"
+              placeholder="+91 98765 43210"
+              icon={Phone}
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
             />
+
+            <div className="cf-auth-name-row">
+              <Input
+                label="Password"
+                type="password"
+                required
+                placeholder="At least 6 characters"
+                icon={Lock}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+              <Input
+                label="Confirm Password"
+                type="password"
+                required
+                placeholder="Re-enter password"
+                icon={Lock}
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+              />
+            </div>
 
             <div style={{ paddingTop: '4px' }}>
               <Toggle
@@ -172,7 +213,7 @@ export default function RegisterPage() {
             </Button>
           </form>
 
-          <GoogleAuthButton onClick={handleGoogleRegister} />
+          <GoogleAuthButton />
         </>
       ) : (
         <OtpVerification
@@ -180,6 +221,7 @@ export default function RegisterPage() {
           onVerify={handleVerifyOtp}
           onResend={handleResendOtp}
           onBack={() => setStep('details')}
+          resendCooldown={cooldown}
           loading={loading}
           submitLabel="Verify & Create Account"
         />

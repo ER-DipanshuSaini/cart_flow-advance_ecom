@@ -1,51 +1,141 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
+import { getStoredTokens, setStoredTokens } from '../services/api';
+import {
+  fetchMeApi,
+  loginAdminApi,
+  loginCustomerApi,
+  registerCustomerApi,
+  updateMeApi,
+  verifyRegisterOtpApi,
+} from '../services/accountsApi';
 
 const AuthContext = createContext(null);
+const inFlightMe = { customer: null, admin: null };
+
+function fetchMeOnce(scope) {
+  if (!inFlightMe[scope]) {
+    inFlightMe[scope] = fetchMeApi(scope).finally(() => {
+      inFlightMe[scope] = null;
+    });
+  }
+  return inFlightMe[scope];
+}
+
+function normalizeUser(apiUser) {
+  if (!apiUser) return null;
+  const isAdmin = apiUser.user_type === 'admin';
+  const mappedAdminRole =
+    apiUser.admin_role === 'Orders & Logistics' ? 'logistics' : 'super-admin';
+
+  return {
+    id: apiUser.id,
+    firstName: apiUser.first_name || '',
+    lastName: apiUser.last_name || '',
+    name:
+      apiUser.full_name ||
+      `${apiUser.first_name || ''} ${apiUser.last_name || ''}`.trim() ||
+      apiUser.email,
+    email: apiUser.email,
+    phone: apiUser.phone || '',
+    avatar:
+      apiUser.avatar_initials ||
+      (apiUser.email ? apiUser.email.charAt(0).toUpperCase() : 'U'),
+    profilePic: apiUser.profile_pic || '',
+    userType: apiUser.user_type,
+    status: apiUser.status,
+    role: isAdmin ? mappedAdminRole : 'customer',
+    titleRole: apiUser.admin_role || '',
+    joined: apiUser.created_at
+      ? new Date(apiUser.created_at).toLocaleDateString('en-IN', {
+          month: 'long',
+          year: 'numeric',
+        })
+      : '',
+  };
+}
 
 export function AuthProvider({ children }) {
-  // 1. Customer User State
   const [customer, setCustomer] = useState(() => {
     try {
+      if (!getStoredTokens('customer')?.access) return null;
       const saved = localStorage.getItem('cf_customer');
-      return saved
-        ? JSON.parse(saved)
-        : {
-            id: 'USR-8821',
-            name: 'Vikramaditya Roy',
-            email: 'vikram.roy@cartflow.luxury',
-            phone: '+91 98765 43210',
-            avatar: 'V',
-            profilePic: '',
-            joined: 'October 2025',
-          };
+      return saved ? JSON.parse(saved) : null;
     } catch {
       return null;
     }
   });
 
-  // 2. Admin / Staff State
   const [adminUser, setAdminUser] = useState(() => {
     try {
+      if (!getStoredTokens('admin')?.access) return null;
       const saved = localStorage.getItem('cf_admin');
-      return saved
-        ? JSON.parse(saved)
-        : {
-            id: 'ADM-007',
-            name: 'BattleOne Chief Administrator',
-            email: 'admin@battleone.cartflow.internal',
-            role: 'super-admin', // 'super-admin' | 'supplier' | 'logistics'
-            workspace: 'CartFlow Main Retail',
-            avatar: 'B',
-          };
+      return saved ? JSON.parse(saved) : null;
     } catch {
       return null;
     }
   });
 
-  // 3. Active Admin Perspective / Role for multi-role simulation
-  const [adminRole, setAdminRole] = useState(() => {
-    return adminUser?.role || 'super-admin';
-  });
+  const [adminRole, setAdminRole] = useState(() => adminUser?.role || 'super-admin');
+  const [authLoading, setAuthLoading] = useState(() =>
+    Boolean(getStoredTokens('customer')?.access || getStoredTokens('admin')?.access)
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    const tasks = [];
+
+    if (getStoredTokens('customer')?.access) {
+      tasks.push(
+        fetchMeOnce('customer')
+          .then((res) => {
+            if (cancelled) return;
+            if (res?.data?.user_type === 'customer') {
+              setCustomer(normalizeUser(res.data));
+            } else {
+              setStoredTokens('customer', null);
+              setCustomer(null);
+            }
+          })
+          .catch(() => {
+            if (cancelled) return;
+            setStoredTokens('customer', null);
+            setCustomer(null);
+          })
+      );
+    }
+
+    if (getStoredTokens('admin')?.access) {
+      tasks.push(
+        fetchMeOnce('admin')
+          .then((res) => {
+            if (cancelled) return;
+            if (res?.data?.user_type === 'admin') {
+              const normalized = normalizeUser(res.data);
+              setAdminUser(normalized);
+              setAdminRole(normalized.role);
+            } else {
+              setStoredTokens('admin', null);
+              setAdminUser(null);
+            }
+          })
+          .catch(() => {
+            if (cancelled) return;
+            setStoredTokens('admin', null);
+            setAdminUser(null);
+          })
+      );
+    }
+
+    if (tasks.length > 0) {
+      Promise.allSettled(tasks).finally(() => {
+        if (!cancelled) setAuthLoading(false);
+      });
+    }
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     try {
@@ -71,82 +161,69 @@ export function AuthProvider({ children }) {
     }
   }, [adminUser]);
 
-  // Customer Login / Register
-  const loginCustomer = (email, password) => {
-    const newCust = {
-      id: 'USR-' + Math.floor(1000 + Math.random() * 9000),
-      name: email.split('@')[0].replace(/[._]/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
-      email,
-      phone: '+91 98112 33455',
-      avatar: email.charAt(0).toUpperCase(),
-      tier: 'Gold Member',
-      joined: 'November 2026',
-    };
-    setCustomer(newCust);
-    return newCust;
+  const loginCustomer = async (email, password) => {
+    const res = await loginCustomerApi({ email, password });
+    setStoredTokens('customer', res.data.tokens);
+    const normalized = normalizeUser(res.data.user);
+    setCustomer(normalized);
+    return normalized;
   };
 
-  const registerCustomer = (name, email, password) => {
-    const newCust = {
-      id: 'USR-' + Math.floor(1000 + Math.random() * 9000),
-      name,
+  const registerCustomer = async ({
+    firstName,
+    lastName = '',
+    email,
+    phone = '',
+    password,
+    confirmPassword,
+  }) => {
+    const res = await registerCustomerApi({
+      first_name: firstName,
+      last_name: lastName,
       email,
-      phone: '+91 98112 33455',
-      avatar: name.charAt(0).toUpperCase(),
-      tier: 'New Member',
-      joined: 'Today',
-    };
-    setCustomer(newCust);
-    return newCust;
+      phone,
+      password,
+      confirm_password: confirmPassword || password,
+    });
+    return res.data;
+  };
+
+  const verifyRegisterOtp = async ({ email, otp }) => {
+    const res = await verifyRegisterOtpApi({ email, otp });
+    setStoredTokens('customer', res.data.tokens);
+    const normalized = normalizeUser(res.data.user);
+    setCustomer(normalized);
+    return normalized;
   };
 
   const logoutCustomer = () => {
+    setStoredTokens('customer', null);
     setCustomer(null);
   };
 
-  const updateCustomer = (updates) => {
-    setCustomer((prev) => {
-      if (!prev) return prev;
-      const nextName = updates.name !== undefined ? updates.name : prev.name;
-      return {
-        ...prev,
-        ...updates,
-        avatar: nextName ? nextName.trim().charAt(0).toUpperCase() : prev.avatar,
-      };
-    });
+  const updateCustomer = async (updates) => {
+    const payload = {
+      ...(updates.firstName !== undefined ? { first_name: updates.firstName } : {}),
+      ...(updates.lastName !== undefined ? { last_name: updates.lastName } : {}),
+      ...(updates.phone !== undefined ? { phone: updates.phone } : {}),
+    };
+    const res = await updateMeApi(payload, 'customer');
+    const normalized = normalizeUser(res.data);
+    setCustomer(normalized);
+    return normalized;
   };
 
-  // Admin Login / Logout
-  const loginAdmin = (workspaceKey, secretPasskey, role = 'super-admin', matchedUser = null) => {
-    const resolvedRole = matchedUser
-      ? matchedUser.role === 'Orders & Logistics'
-        ? 'logistics'
-        : 'super-admin'
-      : role;
-    const fullName = matchedUser
-      ? `${matchedUser.firstName} ${matchedUser.lastName}`.trim()
-      : role === 'supplier'
-        ? 'Vanguard Garments Supplier'
-        : role === 'logistics'
-          ? 'Express Logistics Lead'
-          : 'System Administrator';
-
-    const newAdmin = {
-      id: matchedUser?.id || 'ADM-' + Math.floor(100 + Math.random() * 900),
-      name: fullName,
-      email: matchedUser?.email || `${workspaceKey.toLowerCase()}@cartflow.internal`,
-      role: resolvedRole,
-      titleRole: matchedUser?.role || resolvedRole,
-      profilePic: matchedUser?.profilePic || '',
-      workspace: 'CartFlow Flagship',
-      avatar: fullName.charAt(0).toUpperCase() || 'B',
-    };
-    setAdminUser(newAdmin);
-    setAdminRole(resolvedRole);
-    return newAdmin;
+  const loginAdmin = async (email, password) => {
+    const res = await loginAdminApi({ email, password });
+    setStoredTokens('admin', res.data.tokens);
+    const normalized = normalizeUser(res.data.user);
+    setAdminUser(normalized);
+    setAdminRole(normalized.role);
+    return normalized;
   };
 
   const logoutAdmin = () => {
+    setStoredTokens('admin', null);
     setAdminUser(null);
   };
 
@@ -157,40 +234,30 @@ export function AuthProvider({ children }) {
     }
   };
 
-  // Backwards-compatible aliases for legacy components
-  const user = customer;
-  const isAuthenticated = !!customer;
-  const isAdmin = !!adminUser;
-  const login = loginCustomer;
-  const register = registerCustomer;
-  const logout = logoutCustomer;
-
   return (
     <AuthContext.Provider
       value={{
-        // Customer
         customer,
         isCustomerLoggedIn: !!customer,
+        authLoading,
         loginCustomer,
         registerCustomer,
+        verifyRegisterOtp,
         logoutCustomer,
         updateCustomer,
+        setCustomer,
 
-        // Admin & Operations
         adminUser,
         isAdminLoggedIn: !!adminUser,
         adminRole,
         loginAdmin,
         logoutAdmin,
         switchAdminRole,
+        setAdminUser,
 
-        // Legacy compatibility
-        user,
-        isAuthenticated,
-        isAdmin,
-        login,
-        register,
-        logout,
+        user: customer,
+        isAuthenticated: !!customer,
+        logout: logoutCustomer,
       }}
     >
       {children}

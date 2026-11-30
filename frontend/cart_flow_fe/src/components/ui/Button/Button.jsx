@@ -1,4 +1,5 @@
 import React from 'react';
+import WaveLoader from '../Loader/Loader';
 import './Button.css';
 
 /**
@@ -27,7 +28,12 @@ export default function Button({
       onClick={onClick}
       {...props}
     >
-      {loading && <span className="cf-ui-spinner" />}
+      {loading && (
+        <WaveLoader
+          size="sm"
+          variant={variant === 'primary' || variant === 'danger' ? 'light' : 'primary'}
+        />
+      )}
       {!loading && Icon && <Icon size={size === 'sm' ? 14 : size === 'lg' ? 18 : 16} />}
       {children && <span>{children}</span>}
       {!loading && IconRight && <IconRight size={size === 'sm' ? 14 : size === 'lg' ? 18 : 16} />}

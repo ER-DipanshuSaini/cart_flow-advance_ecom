@@ -1,5 +1,7 @@
 import React from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
+import { OverlayLoader } from '../components/ui';
 import StorefrontLayout from '../layouts/StorefrontLayout';
 import HomePage from '../pages/store/HomePage';
 import ShopPage from '../pages/store/ShopPage';
@@ -31,6 +33,19 @@ import AdminProfilePage from '../pages/admin/AdminProfilePage';
 import AdminTicketsPage from '../pages/admin/AdminTicketsPage';
 
 export default function AppRoutes() {
+  const { authLoading } = useAuth();
+
+  if (authLoading) {
+    return (
+      <div style={{ position: 'relative', minHeight: '100vh' }}>
+        <OverlayLoader
+          message="Restoring your session..."
+          subtext="Verifying CartFlow credentials"
+        />
+      </div>
+    );
+  }
+
   return (
     <Routes>
       {/* 1. Customer Storefront Layout (Public Experience) */}

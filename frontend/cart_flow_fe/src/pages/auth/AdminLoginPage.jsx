@@ -1,8 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { ShieldCheck, Key, Lock, ArrowRight, ArrowLeft, Shield, Terminal, Boxes, Truck } from 'lucide-react';
+import { ShieldCheck, Key, Lock, ArrowRight, ArrowLeft, Boxes, Truck } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { authenticateAdminAccount } from '../../data/adminUsers';
 import { Button, Input, Badge } from '../../components/ui';
 import './Auth.css';
 
@@ -11,33 +10,29 @@ import './Auth.css';
  * Seamlessly styled with the Royal Navy #003f7f brand architecture
  */
 export default function AdminLoginPage() {
-  const [adminId, setAdminId] = useState('CF-ROOT-ADMIN');
-  const [secretKey, setSecretKey] = useState('••••••••••••');
-  const [selectedRole, setSelectedRole] = useState('super-admin');
+  const [adminEmail, setAdminEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const { loginAdmin } = useAuth();
   const navigate = useNavigate();
 
-  const handleAdminAuth = (e) => {
+  const handleAdminAuth = async (e) => {
     e.preventDefault();
-    if (!adminId || !secretKey) {
-      setError('Admin identity credentials required.');
+    if (!adminEmail.trim() || !password) {
+      setError('Admin email and password are required.');
       return;
     }
     setLoading(true);
-    setTimeout(() => {
-      const authResult = authenticateAdminAccount(adminId, secretKey);
-      if (authResult.matched && !authResult.ok) {
-        setLoading(false);
-        setError(authResult.error);
-        return;
-      }
-
-      loginAdmin(adminId, secretKey, selectedRole, authResult.matched ? authResult.user : null);
-      setLoading(false);
+    setError('');
+    try {
+      await loginAdmin(adminEmail.trim(), password);
       navigate('/admin/overview');
-    }, 600);
+    } catch (err) {
+      setError(err.message || 'Invalid admin credentials.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -109,67 +104,28 @@ export default function AdminLoginPage() {
           <form onSubmit={handleAdminAuth} className="cf-auth-inputs-stack">
             {error && <div className="cf-auth-error-banner">{error}</div>}
 
-            {/* Operational Role Switcher using Royal Navy #003f7f styling */}
-            <div className="cf-admin-role-select-box">
-              <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, color: 'var(--cf-text-muted)', marginBottom: '8px' }}>
-                Operational Role
-              </label>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
-                {[
-                  { id: 'super-admin', label: 'Super Admin' },
-                  { id: 'supplier', label: 'Supplier / Vendor' },
-                  { id: 'logistics', label: 'Logistics Lead' },
-                ].map((role) => (
-                  <button
-                    key={role.id}
-                    type="button"
-                    onClick={() => {
-                      setSelectedRole(role.id);
-                      if (role.id === 'supplier') setAdminId('VANGUARD-SUPPLIER-01');
-                      else if (role.id === 'logistics') setAdminId('EXPRESS-LOGISTICS-HUB');
-                      else setAdminId('CF-ROOT-ADMIN');
-                    }}
-                    style={{
-                      padding: '10px 6px',
-                      fontSize: '0.74rem',
-                      fontWeight: 700,
-                      borderRadius: 'var(--cf-radius-md)',
-                      border: selectedRole === role.id ? '2px solid #003f7f' : '1px solid var(--cf-border-subtle)',
-                      backgroundColor: selectedRole === role.id ? 'var(--cf-accent-primary-tint)' : 'var(--cf-bg-surface)',
-                      color: selectedRole === role.id ? '#003f7f' : 'var(--cf-text-muted)',
-                      cursor: 'pointer',
-                      textAlign: 'center',
-                      transition: 'all 0.15s ease',
-                    }}
-                  >
-                    {role.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
             <Input
-              label="Admin Email / Workspace Key"
-              type="text"
+              label="Admin Work Email"
+              type="email"
               required
-              placeholder="e.g. CF-ROOT-ADMIN or admin@cartflow.in"
+              placeholder="e.g. admin@cartflow.in"
               icon={Key}
-              value={adminId}
+              value={adminEmail}
               onChange={(e) => {
-                setAdminId(e.target.value);
+                setAdminEmail(e.target.value);
                 setError('');
               }}
             />
 
             <Input
-              label="Security Passkey"
+              label="Password"
               type="password"
               required
-              placeholder="••••••••••••••••"
+              placeholder="Enter your password"
               icon={Lock}
-              value={secretKey}
+              value={password}
               onChange={(e) => {
-                setSecretKey(e.target.value);
+                setPassword(e.target.value);
                 setError('');
               }}
             />

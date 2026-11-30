@@ -1,4 +1,4 @@
-/* Modern Wave Equalizer Loader (Image 2 Match) */
+/* Modern Wave Equalizer Loader */
 .cf-wave-loader {
   display: inline-flex;
   align-items: center;
@@ -7,13 +7,28 @@
   padding: 2px;
 }
 
+.cf-wave-loader-sm {
+  gap: 3px;
+  height: 16px;
+  padding: 0;
+}
+
 .cf-wave-bar {
   width: 4px;
   height: 100%;
-  background: linear-gradient(180deg, #4ade80 0%, #16a34a 100%);
+  background: linear-gradient(180deg, var(--cf-accent-primary-hover, #1d6fd6) 0%, var(--cf-accent-primary, #003f7f) 100%);
   border-radius: var(--cf-radius-pill);
   animation: cf-wave-oscillation 0.85s ease-in-out infinite alternate;
-  box-shadow: 0 0 8px rgba(34, 197, 94, 0.35);
+  box-shadow: 0 0 8px rgba(0, 63, 127, 0.35);
+}
+
+.cf-wave-loader-sm .cf-wave-bar {
+  width: 2.5px;
+}
+
+.cf-wave-loader-light .cf-wave-bar {
+  background: linear-gradient(180deg, #ffffff 0%, rgba(255, 255, 255, 0.8) 100%);
+  box-shadow: 0 0 6px rgba(255, 255, 255, 0.4);
 }
 
 @keyframes cf-wave-oscillation {

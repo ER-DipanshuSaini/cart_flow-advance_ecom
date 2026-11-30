@@ -3,6 +3,25 @@ import { ShieldCheck, RotateCcw, ArrowLeft } from 'lucide-react';
 import Button from '../Button/Button';
 import './OtpVerification.css';
 
+function formatCooldown(totalSeconds) {
+  if (totalSeconds >= 86400) {
+    const days = Math.floor(totalSeconds / 86400);
+    const hours = Math.floor((totalSeconds % 86400) / 3600);
+    return hours > 0 ? `${days}d ${hours}h` : `${days}d`;
+  }
+  if (totalSeconds >= 3600) {
+    const hours = Math.floor(totalSeconds / 3600);
+    const mins = Math.floor((totalSeconds % 3600) / 60);
+    return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`;
+  }
+  if (totalSeconds >= 60) {
+    const mins = Math.floor(totalSeconds / 60);
+    const secs = totalSeconds % 60;
+    return `${mins}m ${String(secs).padStart(2, '0')}s`;
+  }
+  return `${totalSeconds}s`;
+}
+
 /**
  * Reusable 6-Digit OTP Verification Component with Resend Timer
  */
@@ -18,7 +37,13 @@ export default function OtpVerification({
 }) {
   const [digits, setDigits] = useState(() => Array(length).fill(''));
   const [timer, setTimer] = useState(resendCooldown);
+  const [prevCooldown, setPrevCooldown] = useState(resendCooldown);
   const inputRefs = useRef([]);
+
+  if (prevCooldown !== resendCooldown) {
+    setPrevCooldown(resendCooldown);
+    setTimer(resendCooldown);
+  }
 
   useEffect(() => {
     inputRefs.current[0]?.focus();
@@ -130,7 +155,7 @@ export default function OtpVerification({
           disabled={timer > 0}
         >
           <RotateCcw size={13} />
-          <span>{timer > 0 ? `Resend OTP in ${timer}s` : 'Resend OTP'}</span>
+          <span>{timer > 0 ? `Resend OTP in ${formatCooldown(timer)}` : 'Resend OTP'}</span>
         </button>
       </div>
 
