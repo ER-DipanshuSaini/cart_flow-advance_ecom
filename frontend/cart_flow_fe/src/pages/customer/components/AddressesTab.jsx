@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { MapPin, Plus, Edit2, Trash2 } from 'lucide-react';
-import { Button, Badge, Pagination } from '../../../components/ui';
+import { Button, Badge, Pagination, Modal } from '../../../components/ui';
 import EmptyState from '../../../components/common/EmptyState';
 import AddressFormModal from '../../../components/common/AddressFormModal';
 import { usePaginatedList } from '../../../hooks/usePaginatedList';
@@ -22,6 +22,19 @@ export default function AddressesTab({
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingAddress, setEditingAddress] = useState(null);
   const [editingIsDefault, setEditingIsDefault] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      await onDeleteAddress(deleteTarget.id);
+      setDeleteTarget(null);
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   const openAddModal = () => {
     setEditingAddress(null);
@@ -104,7 +117,7 @@ export default function AddressesTab({
                     <button
                       type="button"
                       className="cf-addr-btn is-delete"
-                      onClick={() => onDeleteAddress(addr.id)}
+                      onClick={() => setDeleteTarget(addr)}
                     >
                       <Trash2 size={13} /> Remove
                     </button>
@@ -134,6 +147,49 @@ export default function AddressesTab({
         defaultPhone={customer?.phone || ''}
         defaultAsPrimary={editingIsDefault}
       />
+
+      <Modal
+        isOpen={Boolean(deleteTarget)}
+        onClose={() => !deleting && setDeleteTarget(null)}
+        size="sm"
+        icon={Trash2}
+        title="Remove Address"
+        subtitle="Are you sure you want to delete this saved delivery address?"
+        footer={
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setDeleteTarget(null)}
+              disabled={deleting}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              size="sm"
+              icon={Trash2}
+              loading={deleting}
+              onClick={handleConfirmDelete}
+            >
+              Remove Address
+            </Button>
+          </div>
+        }
+      >
+        {deleteTarget && (
+          <div style={{ fontSize: '0.9rem', lineHeight: 1.5, color: 'var(--text-secondary)' }}>
+            <strong style={{ color: 'var(--text-primary)' }}>
+              {deleteTarget.name} ({(deleteTarget.label || 'HOME').toUpperCase()})
+            </strong>
+            <br />
+            {deleteTarget.address}
+            {deleteTarget.landmark ? `, ${deleteTarget.landmark}` : ''}
+            <br />
+            {deleteTarget.city}, {deleteTarget.state} - {deleteTarget.postalCode}
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }
