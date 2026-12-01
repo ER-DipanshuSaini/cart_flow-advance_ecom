@@ -8,7 +8,7 @@ from rest_framework_simplejwt.views import TokenRefreshView
 from config.responses import api_error, api_success
 
 from .models import CustomerAddress, User
-from .permissions import IsActiveAdminUser, IsActiveCustomer, IsSuperAdmin
+from .permissions import IsActiveAdminUser, IsActiveCustomer
 from .serializers import (
     AdminCustomerDetailSerializer,
     AdminUserManageSerializer,
@@ -257,11 +257,6 @@ class CustomerAddressViewSet(viewsets.ModelViewSet):
 class AdminUserViewSet(viewsets.ModelViewSet):
     permission_classes = [IsActiveAdminUser]
     serializer_class = AdminUserManageSerializer
-
-    def get_permissions(self):
-        if self.action in ("list", "retrieve"):
-            return [IsActiveAdminUser()]
-        return [IsSuperAdmin()]
 
     def get_queryset(self):
         qs = User.objects.filter(user_type=User.UserType.ADMIN)
