@@ -133,7 +133,7 @@ REST_FRAMEWORK = {
     "DEFAULT_RENDERER_CLASSES": ("config.responses.StandardJSONRenderer",),
     "EXCEPTION_HANDLER": "config.responses.standard_exception_handler",
     "DEFAULT_PAGINATION_CLASS": "config.responses.StandardPagination",
-    "PAGE_SIZE": 20,
+    "PAGE_SIZE": 10,
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
 }
 
