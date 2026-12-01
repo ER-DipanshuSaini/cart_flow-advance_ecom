@@ -2,23 +2,59 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Users, Search, ShoppingBag, IndianRupee, UserCheck, X } from 'lucide-react';
 import { Button, Input, Select, Table, Badge, Card, MetricCard } from '../../components/ui';
-import { loadAdminCustomers, saveAdminCustomers } from '../../data/adminCustomers';
+import { listAdminCustomersApi } from '../../services/accountsApi';
 import './AdminConsole.css';
+
+function mapApiCustomer(u) {
+  return {
+    id: String(u.id),
+    name: u.full_name || u.email,
+    email: u.email,
+    phone: u.phone || '',
+    profilePic: u.profile_pic || '',
+    status: u.status || 'Active',
+    city: '',
+    ordersCount: 0,
+    totalSpent: 0,
+    joined: u.created_at
+      ? new Date(u.created_at).toLocaleDateString('en-IN', {
+          day: '2-digit',
+          month: 'short',
+          year: 'numeric',
+        })
+      : '',
+  };
+}
 
 export default function AdminCustomersPage() {
   const navigate = useNavigate();
-  const [customers] = useState(loadAdminCustomers);
+  const [customers, setCustomers] = useState([]);
   const [statusFilter, setStatusFilter] = useState('all');
   const [cityFilter, setCityFilter] = useState('all');
   const [segmentFilter, setSegmentFilter] = useState('all');
   const [sortBy, setSortBy] = useState('spent');
   const [searchQuery, setSearchQuery] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState(5);
+  const [pageSize, setPageSize] = useState(10);
+  const [totalCustomers, setTotalCustomers] = useState(0);
 
   useEffect(() => {
-    saveAdminCustomers(customers);
-  }, [customers]);
+    const params = {
+      page: currentPage,
+      page_size: pageSize,
+    };
+    if (statusFilter === 'active') params.status = 'Active';
+    if (statusFilter === 'blocked') params.status = 'Suspended';
+    if (searchQuery.trim()) params.search = searchQuery.trim();
+
+    listAdminCustomersApi(params)
+      .then((res) => {
+        const rows = Array.isArray(res?.data) ? res.data : [];
+        setCustomers(rows.map(mapApiCustomer));
+        setTotalCustomers(res?.meta?.count ?? rows.length);
+      })
+      .catch(() => {});
+  }, [currentPage, pageSize, statusFilter, searchQuery]);
 
   const uniqueCities = useMemo(() => {
     const set = new Set(customers.map((c) => c.city).filter(Boolean));
@@ -76,11 +112,6 @@ export default function AdminCustomersPage() {
       return 0;
     });
   }, [customers, statusFilter, cityFilter, segmentFilter, sortBy, searchQuery]);
-
-  const paginatedCustomers = useMemo(() => {
-    const start = (currentPage - 1) * pageSize;
-    return filteredCustomers.slice(start, start + pageSize);
-  }, [filteredCustomers, currentPage, pageSize]);
 
   const columns = [
     {
@@ -294,15 +325,15 @@ export default function AdminCustomersPage() {
           <Table
             className="is-embedded"
             columns={columns}
-            data={paginatedCustomers}
+            data={filteredCustomers}
             keyField="id"
             onRowClick={(row) => navigate(`/admin/customers/${row.id}`)}
             emptyMessage="No customers match your current filters."
             pagination={{
               currentPage,
               pageSize,
-              totalItems: filteredCustomers.length,
-              pageSizeOptions: [5, 10, 20],
+              totalItems: totalCustomers,
+              pageSizeOptions: [10, 20, 50, 100],
               onPageChange: setCurrentPage,
               onPageSizeChange: (newSize) => {
                 setPageSize(newSize);

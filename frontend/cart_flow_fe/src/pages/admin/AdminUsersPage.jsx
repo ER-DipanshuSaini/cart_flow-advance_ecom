@@ -29,9 +29,14 @@ import {
   ADMIN_STATUSES,
   getAdminStatusMeta,
   getRoleMeta,
-  loadAdminUsers,
-  saveAdminUsers,
 } from '../../data/adminUsers';
+import {
+  createAdminUserApi,
+  listAdminUsersApi,
+  reactivateAdminUserApi,
+  suspendAdminUserApi,
+  updateAdminUserApi,
+} from '../../services/accountsApi';
 import {
   STOREFRONT_IMAGE_ACCEPT,
   validateStorefrontImageFiles,
@@ -73,8 +78,38 @@ function buildInitialUserForm(user) {
   };
 }
 
+function mapApiAdminUser(u) {
+  return {
+    id: u.id,
+    firstName: u.first_name || '',
+    lastName: u.last_name || '',
+    email: u.email || '',
+    phone: u.phone || '',
+    profilePic: u.profile_pic || '',
+    role: u.admin_role || 'Catalog Manager',
+    status: u.status || 'Active',
+    isRoot: false,
+    lastActive: u.last_active
+      ? new Date(u.last_active).toLocaleDateString('en-IN', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+      })
+      : 'Not signed in',
+    createdAt: u.created_at
+      ? new Date(u.created_at).toLocaleDateString('en-IN', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+      })
+      : '',
+  };
+}
+
 export default function AdminUsersPage() {
-  const [adminUsers, setAdminUsers] = useState(loadAdminUsers);
+  const [adminUsers, setAdminUsers] = useState([]);
+  const [savingUser, setSavingUser] = useState(false);
+  const [profilePicFile, setProfilePicFile] = useState(null);
   const { toasts, addToast, removeToast } = useToasts(3200);
 
   // Filters & Pagination
@@ -82,7 +117,8 @@ export default function AdminUsersPage() {
   const [roleFilter, setRoleFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
   const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState(6);
+  const [pageSize, setPageSize] = useState(10);
+  const [totalUsers, setTotalUsers] = useState(0);
 
   // Add / Edit Modal
   const [formModalOpen, setFormModalOpen] = useState(false);
@@ -93,9 +129,28 @@ export default function AdminUsersPage() {
   // Suspend Warning Modal
   const [suspendTarget, setSuspendTarget] = useState(null);
 
+  const fetchAdminUsers = async () => {
+    try {
+      const params = {
+        page: currentPage,
+        page_size: pageSize,
+      };
+      if (roleFilter !== 'all') params.role = roleFilter;
+      if (statusFilter !== 'all') params.status = statusFilter;
+      if (searchQuery.trim()) params.search = searchQuery.trim();
+
+      const res = await listAdminUsersApi(params);
+      const rows = Array.isArray(res?.data) ? res.data : [];
+      setAdminUsers(rows.map(mapApiAdminUser));
+      setTotalUsers(res?.meta?.count ?? rows.length);
+    } catch (err) {
+      addToast('error', 'Load Failed', err.message || 'Could not load admin users.');
+    }
+  };
+
   useEffect(() => {
-    saveAdminUsers(adminUsers);
-  }, [adminUsers]);
+    fetchAdminUsers();
+  }, [currentPage, pageSize, roleFilter, statusFilter, searchQuery]);
 
   const activeSuperAdminCount = useMemo(
     () =>
@@ -125,35 +180,13 @@ export default function AdminUsersPage() {
     setCurrentPage(1);
   };
 
-  const filteredUsers = useMemo(() => {
-    return adminUsers.filter((u) => {
-      if (roleFilter !== 'all' && u.role !== roleFilter) return false;
-      if (statusFilter !== 'all' && u.status !== statusFilter) return false;
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase();
-        const fullName = `${u.firstName} ${u.lastName}`.toLowerCase();
-        return (
-          fullName.includes(q) ||
-          u.email.toLowerCase().includes(q) ||
-          (u.phone || '').toLowerCase().includes(q) ||
-          u.role.toLowerCase().includes(q)
-        );
-      }
-      return true;
-    });
-  }, [adminUsers, searchQuery, roleFilter, statusFilter]);
-
-  const paginatedUsers = useMemo(() => {
-    const start = (currentPage - 1) * pageSize;
-    return filteredUsers.slice(start, start + pageSize);
-  }, [filteredUsers, currentPage, pageSize]);
-
   const isProtectedSuperAdmin = (user) =>
     Boolean(user?.isRoot) ||
     (user?.role === 'Super Admin' && user?.status === 'Active' && activeSuperAdminCount <= 1);
 
   const openAddModal = () => {
     setEditingUser(null);
+    setProfilePicFile(null);
     setForm(buildInitialUserForm(null));
     setFormErrors({});
     setFormModalOpen(true);
@@ -161,6 +194,7 @@ export default function AdminUsersPage() {
 
   const openEditModal = (user) => {
     setEditingUser(user);
+    setProfilePicFile(null);
     setForm(buildInitialUserForm(user));
     setFormErrors({});
     setFormModalOpen(true);
@@ -187,11 +221,12 @@ export default function AdminUsersPage() {
       return;
     }
     if (validUrls[0]) {
+      setProfilePicFile(rawFiles[0]);
       setForm((prev) => ({ ...prev, profilePic: validUrls[0] }));
     }
   };
 
-  const handleSaveUser = (e) => {
+  const handleSaveUser = async (e) => {
     e.preventDefault();
     const cleanFirst = form.firstName.trim();
     const cleanLast = form.lastName.trim();
@@ -236,68 +271,59 @@ export default function AdminUsersPage() {
       return;
     }
 
-    if (editingUser) {
-      const protectedUser = isProtectedSuperAdmin(editingUser);
-      if (protectedUser && (form.role !== 'Super Admin' || form.status !== 'Active')) {
-        addToast(
-          'warning',
-          'Root Super Admin Protected',
-          'Cannot demote or change status of the root / last active Super Admin.'
-        );
-        return;
+    setSavingUser(true);
+    try {
+      let payload;
+      if (profilePicFile) {
+        payload = new FormData();
+        payload.append('first_name', cleanFirst);
+        payload.append('last_name', cleanLast);
+        if (!editingUser) payload.append('email', cleanEmail);
+        payload.append('phone', cleanPhone);
+        payload.append('admin_role', form.role);
+        payload.append('status', form.status);
+        payload.append('profile_pic', profilePicFile);
+        if (cleanPassword) {
+          payload.append('password', cleanPassword);
+          payload.append('confirm_password', cleanConfirm);
+        }
+      } else {
+        payload = {
+          first_name: cleanFirst,
+          last_name: cleanLast,
+          ...(!editingUser ? { email: cleanEmail } : {}),
+          phone: cleanPhone,
+          admin_role: form.role,
+          status: form.status,
+          ...(cleanPassword ? { password: cleanPassword, confirm_password: cleanConfirm } : {}),
+        };
       }
 
-      setAdminUsers((prev) =>
-        prev.map((u) =>
-          u.id === editingUser.id
-            ? {
-                ...u,
-                firstName: cleanFirst,
-                lastName: cleanLast,
-                email: cleanEmail,
-                phone: cleanPhone,
-                ...(cleanPassword ? { password: cleanPassword } : {}),
-                profilePic: form.profilePic,
-                role: form.role,
-                status: form.status,
-              }
-            : u
-        )
-      );
-      addToast('success', 'Admin Updated', `${cleanFirst} ${cleanLast} updated cleanly.`);
-    } else {
-      const nowDate = new Date().toLocaleDateString('en-IN', {
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric',
-      });
-      const created = {
-        id: `adm-${Date.now()}`,
-        firstName: cleanFirst,
-        lastName: cleanLast,
-        email: cleanEmail,
-        phone: cleanPhone,
-        password: cleanPassword,
-        profilePic: form.profilePic,
-        role: form.role,
-        status: form.status,
-        isRoot: false,
-        lastActive: 'Invited (Not signed in)',
-        createdAt: nowDate,
-      };
-      setAdminUsers((prev) => [created, ...prev]);
-      addToast('success', 'Admin Added', `${cleanFirst} ${cleanLast} added as ${form.role}.`);
+      if (editingUser) {
+        await updateAdminUserApi(editingUser.id, payload);
+        addToast('success', 'Admin Updated', `${cleanFirst} ${cleanLast} updated cleanly.`);
+      } else {
+        await createAdminUserApi(payload);
+        addToast('success', 'Admin Added', `${cleanFirst} ${cleanLast} added as ${form.role}.`);
+      }
+      await fetchAdminUsers();
+      setFormModalOpen(false);
+    } catch (err) {
+      addToast('error', 'Save Failed', err.message || 'Could not save admin user.');
+    } finally {
+      setSavingUser(false);
     }
-
-    setFormModalOpen(false);
   };
 
-  const handleRequestSuspendToggle = (user) => {
+  const handleRequestSuspendToggle = async (user) => {
     if (user.status === 'Suspended') {
-      setAdminUsers((prev) =>
-        prev.map((u) => (u.id === user.id ? { ...u, status: 'Active' } : u))
-      );
-      addToast('success', 'Account Reactivated', `${user.firstName} ${user.lastName} can now log in.`);
+      try {
+        await reactivateAdminUserApi(user.id);
+        await fetchAdminUsers();
+        addToast('success', 'Account Reactivated', `${user.firstName} ${user.lastName} can now log in.`);
+      } catch (err) {
+        addToast('error', 'Action Failed', err.message || 'Could not reactivate admin.');
+      }
       return;
     }
 
@@ -305,7 +331,7 @@ export default function AdminUsersPage() {
       addToast(
         'warning',
         'Action Blocked',
-        'The root / last active Super Admin account cannot be suspended.'
+        'The last active Super Admin account cannot be suspended.'
       );
       return;
     }
@@ -313,17 +339,20 @@ export default function AdminUsersPage() {
     setSuspendTarget(user);
   };
 
-  const handleConfirmSuspend = () => {
+  const handleConfirmSuspend = async () => {
     if (!suspendTarget) return;
-    setAdminUsers((prev) =>
-      prev.map((u) => (u.id === suspendTarget.id ? { ...u, status: 'Suspended' } : u))
-    );
-    addToast(
-      'warning',
-      'Admin Suspended',
-      `${suspendTarget.firstName} ${suspendTarget.lastName} has been suspended and cannot log in.`
-    );
-    setSuspendTarget(null);
+    try {
+      await suspendAdminUserApi(suspendTarget.id);
+      await fetchAdminUsers();
+      addToast(
+        'warning',
+        'Admin Suspended',
+        `${suspendTarget.firstName} ${suspendTarget.lastName} has been suspended and cannot log in.`
+      );
+      setSuspendTarget(null);
+    } catch (err) {
+      addToast('error', 'Action Blocked', err.message || 'Could not suspend admin.');
+    }
   };
 
   const columns = [
@@ -493,7 +522,7 @@ export default function AdminUsersPage() {
       <Card>
         <Card.Header
           title="Team Directory"
-          subtitle={`${filteredUsers.length} admin account(s) • Click any row to edit details`}
+          subtitle={`${totalUsers} admin account(s) • Click any row to edit details`}
           action={
             hasActiveFilters && (
               <Button size="sm" variant="outline" icon={X} onClick={clearFilters}>
@@ -545,20 +574,20 @@ export default function AdminUsersPage() {
           <Table
             className="is-embedded"
             columns={columns}
-            data={paginatedUsers}
+            data={adminUsers}
             keyField="id"
             onRowClick={openEditModal}
             emptyMessage="No admin users match your current filters."
             pagination={{
               currentPage,
               pageSize,
-              totalItems: filteredUsers.length,
+              totalItems: totalUsers,
               onPageChange: setCurrentPage,
               onPageSizeChange: (nextSize) => {
                 setPageSize(nextSize);
                 setCurrentPage(1);
               },
-              pageSizeOptions: [6, 10, 20],
+              pageSizeOptions: [10, 20, 50, 100],
             }}
           />
         </Card.Body>
@@ -734,7 +763,7 @@ export default function AdminUsersPage() {
             <Button type="button" variant="outline" size="sm" onClick={() => setFormModalOpen(false)}>
               Cancel
             </Button>
-            <Button type="submit" variant="primary" size="sm">
+            <Button type="submit" variant="primary" size="sm" loading={savingUser}>
               {editingUser ? 'Save Changes' : 'Create Admin'}
             </Button>
           </div>

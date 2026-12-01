@@ -37,40 +37,54 @@ export function setStoredTokens(scope = 'customer', tokens = null) {
   }
 }
 
-async function refreshAccessToken(scope) {
-  const tokens = getStoredTokens(scope);
-  if (!tokens?.refresh) return null;
+const inFlightGetRequests = new Map();
+const inFlightRefreshes = new Map();
 
-  const res = await fetch(`${API_BASE_URL}/auth/refresh/`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ refresh: tokens.refresh }),
+async function refreshAccessToken(scope) {
+  if (inFlightRefreshes.has(scope)) {
+    return inFlightRefreshes.get(scope);
+  }
+
+  const refreshPromise = (async () => {
+    const tokens = getStoredTokens(scope);
+    if (!tokens?.refresh) return null;
+
+    const res = await fetch(`${API_BASE_URL}/auth/refresh/`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refresh: tokens.refresh }),
+    });
+
+    if (!res.ok) {
+      setStoredTokens(scope, null);
+      return null;
+    }
+
+    const json = await res.json().catch(() => null);
+    const newAccess = json?.data?.access || json?.access;
+    if (!newAccess) {
+      setStoredTokens(scope, null);
+      return null;
+    }
+
+    const nextTokens = {
+      ...tokens,
+      access: newAccess,
+      ...(json?.data?.refresh || json?.refresh
+        ? { refresh: json?.data?.refresh || json?.refresh }
+        : {}),
+    };
+    setStoredTokens(scope, nextTokens);
+    return newAccess;
+  })().finally(() => {
+    inFlightRefreshes.delete(scope);
   });
 
-  if (!res.ok) {
-    setStoredTokens(scope, null);
-    return null;
-  }
-
-  const json = await res.json().catch(() => null);
-  const newAccess = json?.data?.access || json?.access;
-  if (!newAccess) {
-    setStoredTokens(scope, null);
-    return null;
-  }
-
-  const nextTokens = {
-    ...tokens,
-    access: newAccess,
-    ...(json?.data?.refresh || json?.refresh
-      ? { refresh: json?.data?.refresh || json?.refresh }
-      : {}),
-  };
-  setStoredTokens(scope, nextTokens);
-  return newAccess;
+  inFlightRefreshes.set(scope, refreshPromise);
+  return refreshPromise;
 }
 
-export async function apiRequest(
+async function executeApiRequest(
   endpoint,
   { method = 'GET', body, authScope = 'customer', isMultipart = false, _retried = false } = {}
 ) {
@@ -100,7 +114,7 @@ export async function apiRequest(
   if (res.status === 401 && authScope && !_retried) {
     const refreshed = await refreshAccessToken(authScope);
     if (refreshed) {
-      return apiRequest(endpoint, {
+      return executeApiRequest(endpoint, {
         method,
         body,
         authScope,
@@ -124,5 +138,25 @@ export async function apiRequest(
   }
 
   return payload;
+}
+
+export function apiRequest(endpoint, options = {}) {
+  const method = (options.method || 'GET').toUpperCase();
+  const isDedupeable = method === 'GET' && options.body === undefined && !options._retried;
+
+  if (!isDedupeable) {
+    return executeApiRequest(endpoint, options);
+  }
+
+  const dedupeKey = `${options.authScope || 'public'}:${endpoint}`;
+  if (inFlightGetRequests.has(dedupeKey)) {
+    return inFlightGetRequests.get(dedupeKey);
+  }
+
+  const requestPromise = executeApiRequest(endpoint, options).finally(() => {
+    inFlightGetRequests.delete(dedupeKey);
+  });
+  inFlightGetRequests.set(dedupeKey, requestPromise);
+  return requestPromise;
 }
 

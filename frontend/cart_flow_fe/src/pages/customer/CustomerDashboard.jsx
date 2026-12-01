@@ -16,10 +16,15 @@ import { PRODUCTS } from '../../data/products';
 import {
   DEFAULT_SAMPLE_ORDERS,
   DEFAULT_SAMPLE_COMPLAINTS,
-  INITIAL_SAVED_ADDRESSES,
   getTicketTimelogs,
   formatDateTime,
 } from '../../data/customerDefaults';
+import {
+  createAddressApi,
+  deleteAddressApi,
+  listAddressesApi,
+  updateAddressApi,
+} from '../../services/accountsApi';
 import { useLocalStorageState } from '../../hooks/useLocalStorageState';
 import { useToasts } from '../../hooks/useToasts';
 import { Button, ToastContainer } from '../../components/ui';
@@ -65,7 +70,45 @@ export default function CustomerDashboard() {
   const [wishlistItems, setWishlistItems] = useLocalStorageState('cf_wishlist', () => PRODUCTS.slice(0, 3));
   const [reviews, setReviews] = useLocalStorageState('cf_product_reviews', []);
   const [complaints, setComplaints] = useLocalStorageState('cf_customer_complaints', DEFAULT_SAMPLE_COMPLAINTS);
-  const [addresses, setAddresses] = useLocalStorageState('cf_saved_addresses', INITIAL_SAVED_ADDRESSES);
+  const [addresses, setAddresses] = useState([]);
+  const [addressesLoaded, setAddressesLoaded] = useState(false);
+  const [savingProfile, setSavingProfile] = useState(false);
+
+  const mapApiAddress = (a) => ({
+    id: a.id,
+    label: a.label || 'Home',
+    name: a.full_name || '',
+    phone: a.phone || '',
+    address: a.line1 || '',
+    landmark: a.line2 || '',
+    city: a.city || '',
+    state: a.state || '',
+    postalCode: a.pincode || '',
+    country: a.country || 'India',
+    isDefault: Boolean(a.is_default),
+  });
+
+  const refreshAddresses = async () => {
+    try {
+      const res = await listAddressesApi();
+      const rows = Array.isArray(res?.data) ? res.data : [];
+      setAddresses(rows.map(mapApiAddress));
+      setAddressesLoaded(true);
+    } catch {
+      // handled when unauthenticated
+    }
+  };
+
+  useEffect(() => {
+    if (!customer?.id) {
+      setAddresses([]);
+      setAddressesLoaded(false);
+      return;
+    }
+    if (activeTab === 'addresses') {
+      refreshAddresses();
+    }
+  }, [customer?.id, activeTab]);
 
   // Seed defaults cleanly if localStorage held empty array for orders/complaints on initial demo visit
   useEffect(() => {
@@ -122,41 +165,56 @@ export default function CustomerDashboard() {
   };
 
   // Profile Handlers
-  const handleProfilePicChange = (e) => {
+  const handleProfilePicChange = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
     if (file.size > 2 * 1024 * 1024) {
       addToast('error', 'Image Too Large', 'Please choose an image smaller than 2 MB.');
       return;
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      const dataUrl = reader.result;
-      setProfileForm((prev) => ({ ...prev, profilePic: dataUrl }));
-      updateCustomer({ profilePic: dataUrl });
+    try {
+      const formData = new FormData();
+      formData.append('profile_pic', file);
+      await updateCustomer(formData);
       addToast('success', 'Photo Updated', 'Your profile photo has been updated.');
-    };
-    reader.readAsDataURL(file);
+    } catch (err) {
+      addToast('error', 'Upload Failed', err.message || 'Could not update profile photo.');
+    }
   };
 
-  const handleRemoveProfilePic = () => {
-    setProfileForm((prev) => ({ ...prev, profilePic: '' }));
-    updateCustomer({ profilePic: '' });
-    addToast('info', 'Photo Removed', 'Profile photo has been reset to your initials.');
+  const handleRemoveProfilePic = async () => {
+    try {
+      await updateCustomer({ profilePic: null });
+      addToast('info', 'Photo Removed', 'Profile photo has been reset to your initials.');
+    } catch (err) {
+      addToast('error', 'Update Failed', err.message || 'Could not remove photo.');
+    }
   };
 
-  const handleSaveProfile = (e) => {
+  const handleSaveProfile = async (e) => {
     e.preventDefault();
-    if (!profileForm.name.trim()) {
+    const cleanName = profileForm.name.trim();
+    if (!cleanName) {
       addToast('error', 'Name Required', 'Please enter your full name.');
       return;
     }
-    updateCustomer({
-      name: profileForm.name.trim(),
-      phone: profileForm.phone.trim(),
-      profilePic: profileForm.profilePic,
-    });
-    addToast('success', 'Profile Updated', 'Your name and phone number have been saved.');
+    const parts = cleanName.split(/\s+/);
+    const firstName = parts[0] || '';
+    const lastName = parts.slice(1).join(' ');
+
+    setSavingProfile(true);
+    try {
+      await updateCustomer({
+        firstName,
+        lastName,
+        phone: profileForm.phone.trim(),
+      });
+      addToast('success', 'Profile Updated', 'Your name and phone number have been saved.');
+    } catch (err) {
+      addToast('error', 'Save Failed', err.message || 'Could not update profile.');
+    } finally {
+      setSavingProfile(false);
+    }
   };
 
   // Product Redirect
@@ -358,27 +416,50 @@ export default function CustomerDashboard() {
   };
 
   // Address Handlers
-  const handleSaveAddress = ({ isDefault, isEdit, ...cleanAddr }) => {
-    setAddresses((prev) => {
-      const filtered = prev.filter((a) => a.id !== cleanAddr.id);
-      if (isDefault) return [cleanAddr, ...filtered];
-      if (isEdit) return prev.map((a) => (a.id === cleanAddr.id ? cleanAddr : a));
-      return [...filtered, cleanAddr];
-    });
-    addToast('success', isEdit ? 'Address Updated' : 'Address Added', 'Your saved addresses have been updated.');
+  const handleSaveAddress = async ({ isDefault, isEdit, id: addrId, ...cleanAddr }) => {
+    const payload = {
+      label: cleanAddr.label || 'Home',
+      full_name: cleanAddr.name,
+      phone: cleanAddr.phone,
+      line1: cleanAddr.address,
+      line2: cleanAddr.landmark || '',
+      city: cleanAddr.city,
+      state: cleanAddr.state,
+      pincode: cleanAddr.postalCode,
+      country: cleanAddr.country || 'India',
+      is_default: Boolean(isDefault),
+    };
+    try {
+      if (isEdit && addrId) {
+        await updateAddressApi(addrId, payload);
+      } else {
+        await createAddressApi(payload);
+      }
+      await refreshAddresses();
+      addToast('success', isEdit ? 'Address Updated' : 'Address Added', 'Your saved addresses have been updated.');
+    } catch (err) {
+      addToast('error', 'Address Action Blocked', err.message || 'Could not save address.');
+    }
   };
 
-  const handleDeleteAddress = (id) => {
-    setAddresses((prev) => prev.filter((a) => a.id !== id));
-    addToast('info', 'Address Removed', 'Delivery address has been deleted.');
+  const handleDeleteAddress = async (id) => {
+    try {
+      await deleteAddressApi(id);
+      await refreshAddresses();
+      addToast('info', 'Address Removed', 'Delivery address has been deleted.');
+    } catch (err) {
+      addToast('error', 'Cannot Delete Address', err.message || 'Could not delete address.');
+    }
   };
 
-  const handleSetDefaultAddress = (id) => {
-    setAddresses((prev) => {
-      const target = prev.find((a) => a.id === id);
-      return target ? [target, ...prev.filter((a) => a.id !== id)] : prev;
-    });
-    addToast('success', 'Default Updated', 'Primary delivery address updated.');
+  const handleSetDefaultAddress = async (id) => {
+    try {
+      await updateAddressApi(id, { is_default: true });
+      await refreshAddresses();
+      addToast('success', 'Default Updated', 'Primary delivery address updated.');
+    } catch (err) {
+      addToast('error', 'Update Failed', err.message || 'Could not set default address.');
+    }
   };
 
   const sidebarItems = [
@@ -386,7 +467,7 @@ export default function CustomerDashboard() {
     { id: 'wishlist', label: 'Wishlist', icon: Heart, count: wishlistItems.length },
     { id: 'tickets', label: 'Raised Tickets', icon: Ticket, count: complaints.length },
     { id: 'profile', label: 'Profile Details', icon: User },
-    { id: 'addresses', label: 'Saved Addresses', icon: MapPin, count: addresses.length },
+    { id: 'addresses', label: 'Saved Addresses', icon: MapPin, ...(addressesLoaded ? { count: addresses.length } : {}) },
     { id: 'security', label: 'Security', icon: Shield },
   ];
 
@@ -522,6 +603,7 @@ export default function CustomerDashboard() {
               profileForm={profileForm}
               setProfileForm={setProfileForm}
               defaultAddress={defaultAddress}
+              savingProfile={savingProfile}
               onProfilePicChange={handleProfilePicChange}
               onRemoveProfilePic={handleRemoveProfilePic}
               onSaveProfile={handleSaveProfile}

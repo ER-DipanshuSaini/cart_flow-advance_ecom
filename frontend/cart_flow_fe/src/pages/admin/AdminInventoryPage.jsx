@@ -43,7 +43,7 @@ export default function AdminInventoryPage() {
   const [stockFilter, setStockFilter] = useState('all'); // 'all' | 'healthy' | 'low' | 'out'
   const [sortBy, setSortBy] = useState('newest');
   const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState(6);
+  const [pageSize, setPageSize] = useState(10);
 
   const metrics = useMemo(() => {
     const activeCount = products.filter((p) => p.status === 'Active').length;
@@ -375,7 +375,7 @@ export default function AdminInventoryPage() {
               currentPage,
               pageSize,
               totalItems: filteredProducts.length,
-              pageSizeOptions: [6, 12, 24],
+              pageSizeOptions: [10, 20, 50, 100],
               onPageChange: setCurrentPage,
               onPageSizeChange: (newSize) => {
                 setPageSize(newSize);

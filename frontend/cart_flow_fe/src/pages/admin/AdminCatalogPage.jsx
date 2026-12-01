@@ -38,7 +38,7 @@ export default function AdminCatalogPage() {
   const [statusFilter, setStatusFilter] = useState('all');
   const [sortBy, setSortBy] = useState('default');
   const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState(6);
+  const [pageSize, setPageSize] = useState(10);
 
   const productStatsByCatalog = useMemo(() => {
     const map = {};
@@ -320,7 +320,7 @@ export default function AdminCatalogPage() {
                 setPageSize(nextSize);
                 setCurrentPage(1);
               },
-              pageSizeOptions: [6, 10, 20],
+              pageSizeOptions: [10, 20, 50, 100],
             }}
           />
         </Card.Body>

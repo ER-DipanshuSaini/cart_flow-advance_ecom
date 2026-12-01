@@ -36,30 +36,76 @@ import ActivityTimeline from '../../components/common/ActivityTimeline';
 import TicketAttachments from '../../components/common/TicketAttachments';
 import { useToasts } from '../../hooks/useToasts';
 import {
-  loadAdminCustomers,
-  saveAdminCustomers,
-  syncUpdatedCustomerToStore,
-  getOrderBadgeVariant
+  getOrderBadgeVariant,
 } from '../../data/adminCustomers';
+import { getAdminCustomerApi } from '../../services/accountsApi';
 import { getTicketBadgeVariant, getTicketTimelogs, formatDateTime } from '../../data/customerDefaults';
 import './AdminConsole.css';
+
+function mapApiCustomerDetail(u) {
+  return {
+    id: String(u.id),
+    name: u.full_name || u.email,
+    email: u.email,
+    phone: u.phone || '',
+    profilePic: u.profile_pic || '',
+    status: u.status || 'Active',
+    joined: u.created_at
+      ? new Date(u.created_at).toLocaleDateString('en-IN', {
+          day: '2-digit',
+          month: 'short',
+          year: 'numeric',
+        })
+      : '',
+    ordersCount: 0,
+    totalSpent: 0,
+    orders: [],
+    tickets: [],
+    reviews: [],
+    activities: [],
+    addresses: Array.isArray(u.addresses)
+      ? u.addresses.map((a) => ({
+          id: a.id,
+          label: a.label || 'Home',
+          name: a.full_name || '',
+          phone: a.phone || '',
+          address: a.line1 || '',
+          landmark: a.line2 || '',
+          city: a.city || '',
+          state: a.state || '',
+          postalCode: a.pincode || '',
+          country: a.country || 'India',
+          isDefault: Boolean(a.is_default),
+        }))
+      : [],
+  };
+}
 
 export default function AdminCustomerDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
 
-  const [customers, setCustomers] = useState(loadAdminCustomers);
+  const [customer, setCustomer] = useState(null);
+  const [loadingCustomer, setLoadingCustomer] = useState(true);
   const { toasts, addToast, removeToast } = useToasts();
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const menuRef = useRef(null);
 
   // Orders Table Pagination
   const [ordersPage, setOrdersPage] = useState(1);
-  const [ordersPageSize, setOrdersPageSize] = useState(5);
+  const [ordersPageSize, setOrdersPageSize] = useState(10);
 
   useEffect(() => {
-    saveAdminCustomers(customers);
-  }, [customers]);
+    setLoadingCustomer(true);
+    getAdminCustomerApi(id)
+      .then((res) => {
+        setCustomer(res?.data ? mapApiCustomerDetail(res.data) : null);
+      })
+      .catch(() => {
+        setCustomer(null);
+      })
+      .finally(() => setLoadingCustomer(false));
+  }, [id]);
 
   useEffect(() => {
     const handleOutside = (e) => {
@@ -70,11 +116,6 @@ export default function AdminCustomerDetailPage() {
     document.addEventListener('mousedown', handleOutside);
     return () => document.removeEventListener('mousedown', handleOutside);
   }, []);
-
-  const customer = useMemo(
-    () => customers.find((c) => c.id === id) || null,
-    [customers, id]
-  );
 
   // Edit Profile Modal State (Name & Phone only)
   const [profileModalOpen, setProfileModalOpen] = useState(false);
@@ -91,6 +132,20 @@ export default function AdminCustomerDetailPage() {
   const [selectedTicketId, setSelectedTicketId] = useState(null);
   const [ticketReply, setTicketReply] = useState('');
   const [ticketStatusDraft, setTicketStatusDraft] = useState('Open');
+
+  if (loadingCustomer) {
+    return (
+      <div className="cf-admin-content-inner">
+        <Card>
+          <Card.Body>
+            <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--cf-text-muted)' }}>
+              Loading customer profile...
+            </div>
+          </Card.Body>
+        </Card>
+      </div>
+    );
+  }
 
   if (!customer) {
     return (
@@ -127,17 +182,13 @@ export default function AdminCustomerDetailPage() {
     customer.ordersCount > 0 ? Math.round((customer.totalSpent || 0) / customer.ordersCount) : 0;
 
   const updateCustomerRecord = (updater, activityEntry) => {
-    setCustomers((prev) =>
-      prev.map((c) => {
-        if (c.id !== customer.id) return c;
-        const next = updater(c);
-        const withTimeline = activityEntry
-          ? { ...next, activities: [activityEntry, ...(next.activities || [])] }
-          : next;
-        syncUpdatedCustomerToStore(withTimeline);
-        return withTimeline;
-      })
-    );
+    setCustomer((c) => {
+      if (!c) return c;
+      const next = updater(c);
+      return activityEntry
+        ? { ...next, activities: [activityEntry, ...(next.activities || [])] }
+        : next;
+    });
   };
 
   const handleToggleBlock = () => {
@@ -631,7 +682,7 @@ export default function AdminCustomerDetailPage() {
                   currentPage: ordersPage,
                   pageSize: ordersPageSize,
                   totalItems: orders.length,
-                  pageSizeOptions: [5, 10, 20],
+                  pageSizeOptions: [10, 20, 50, 100],
                   onPageChange: setOrdersPage,
                   onPageSizeChange: (newSize) => {
                     setOrdersPageSize(newSize);

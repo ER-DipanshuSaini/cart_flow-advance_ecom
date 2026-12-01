@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Camera,
   CheckCircle2,
@@ -18,18 +18,16 @@ import {
   Input,
   ToastContainer,
 } from '../../components/ui';
-import ActivityTimeline from '../../components/common/ActivityTimeline';
+import { useAuth } from '../../context/AuthContext';
 import { useToasts } from '../../hooks/useToasts';
 import {
-  appendAdminSessionEvent,
+  changePasswordApi,
+  fetchMeApi,
+  updateMeApi,
+} from '../../services/accountsApi';
+import {
   getAdminStatusMeta,
-  getCurrentAdminUser,
   getRoleMeta,
-  getStoredAdminPassword,
-  loadAdminSessions,
-  loadAdminUsers,
-  saveAdminPassword,
-  saveAdminUsers,
 } from '../../data/adminUsers';
 import {
   STOREFRONT_IMAGE_ACCEPT,
@@ -44,31 +42,94 @@ function getInitials(firstName = '', lastName = '') {
 }
 
 export default function AdminProfilePage() {
+  const { adminUser, setAdminUser } = useAuth();
   const { toasts, addToast, removeToast } = useToasts(3200);
-  const [currentUser, setCurrentUser] = useState(getCurrentAdminUser);
-  const [sessions, setSessions] = useState(loadAdminSessions);
-
-  // Profile form (email is permanently read-only)
-  const [profileForm, setProfileForm] = useState(() => ({
-    firstName: currentUser.firstName || '',
-    lastName: currentUser.lastName || '',
-    phone: currentUser.phone || '',
-    profilePic: currentUser.profilePic || '',
+  const [currentUser, setCurrentUser] = useState(() => ({
+    id: adminUser?.id || '',
+    firstName: adminUser?.firstName || '',
+    lastName: adminUser?.lastName || '',
+    email: adminUser?.email || '',
+    phone: adminUser?.phone || '',
+    profilePic: adminUser?.profilePic || '',
+    role: adminUser?.titleRole || 'Super Admin',
+    status: adminUser?.status || 'Active',
+    lastActive: 'Just now',
   }));
+
+  const [profileForm, setProfileForm] = useState(() => ({
+    firstName: currentUser.firstName,
+    lastName: currentUser.lastName,
+    phone: currentUser.phone,
+    profilePic: currentUser.profilePic,
+  }));
+  const [profilePicFile, setProfilePicFile] = useState(null);
+  const [removePic, setRemovePic] = useState(false);
+  const [savingProfile, setSavingProfile] = useState(false);
   const [profileErrors, setProfileErrors] = useState({});
 
-  // Password form
   const [pwdForm, setPwdForm] = useState({
     currentPassword: '',
     newPassword: '',
     confirmPassword: '',
   });
+  const [savingPwd, setSavingPwd] = useState(false);
   const [pwdErrors, setPwdErrors] = useState({});
   const [showPwd, setShowPwd] = useState({
     current: false,
     next: false,
     confirm: false,
   });
+
+  useEffect(() => {
+    if (adminUser?.id) {
+      const mapped = {
+        id: adminUser.id,
+        firstName: adminUser.firstName || '',
+        lastName: adminUser.lastName || '',
+        email: adminUser.email || '',
+        phone: adminUser.phone || '',
+        profilePic: adminUser.profilePic || '',
+        role: adminUser.titleRole || 'Super Admin',
+        status: adminUser.status || 'Active',
+        lastActive: 'Just now',
+      };
+      setCurrentUser(mapped);
+      setProfileForm({
+        firstName: mapped.firstName,
+        lastName: mapped.lastName,
+        phone: mapped.phone,
+        profilePic: mapped.profilePic,
+      });
+      return;
+    }
+
+    fetchMeApi('admin')
+      .then((res) => {
+        const u = res?.data;
+        if (!u) return;
+        const mapped = {
+          id: u.id,
+          firstName: u.first_name || '',
+          lastName: u.last_name || '',
+          email: u.email || '',
+          phone: u.phone || '',
+          profilePic: u.profile_pic || '',
+          role: u.admin_role || 'Super Admin',
+          status: u.status || 'Active',
+          lastActive: u.last_active
+            ? new Date(u.last_active).toLocaleString('en-IN')
+            : 'Just now',
+        };
+        setCurrentUser(mapped);
+        setProfileForm({
+          firstName: mapped.firstName,
+          lastName: mapped.lastName,
+          phone: mapped.phone,
+          profilePic: mapped.profilePic,
+        });
+      })
+      .catch(() => {});
+  }, [adminUser]);
 
   const handleProfilePhotoUpload = async (e) => {
     const input = e.target;
@@ -91,11 +152,13 @@ export default function AdminProfilePage() {
       return;
     }
     if (validUrls[0]) {
+      setProfilePicFile(rawFiles[0]);
+      setRemovePic(false);
       setProfileForm((prev) => ({ ...prev, profilePic: validUrls[0] }));
     }
   };
 
-  const handleSaveProfile = (e) => {
+  const handleSaveProfile = async (e) => {
     e.preventDefault();
     const cleanFirst = profileForm.firstName.trim();
     const cleanLast = profileForm.lastName.trim();
@@ -111,47 +174,68 @@ export default function AdminProfilePage() {
       return;
     }
 
-    const updatedUser = {
-      ...currentUser,
-      firstName: cleanFirst,
-      lastName: cleanLast,
-      phone: cleanPhone,
-      profilePic: profileForm.profilePic,
-    };
+    setSavingProfile(true);
+    try {
+      let payload;
+      if (profilePicFile) {
+        payload = new FormData();
+        payload.append('first_name', cleanFirst);
+        payload.append('last_name', cleanLast);
+        payload.append('phone', cleanPhone);
+        payload.append('profile_pic', profilePicFile);
+      } else {
+        payload = {
+          first_name: cleanFirst,
+          last_name: cleanLast,
+          phone: cleanPhone,
+          ...(removePic ? { profile_pic: null } : {}),
+        };
+      }
 
-    const nextList = loadAdminUsers().map((u) =>
-      u.id === currentUser.id ? updatedUser : u
-    );
-    saveAdminUsers(nextList);
-    setCurrentUser(updatedUser);
-    window.dispatchEvent(new Event('cf-admin-profile-updated'));
-
-    const nextSessions = appendAdminSessionEvent(
-      'Profile Details Updated',
-      `Updated profile info for ${cleanFirst} ${cleanLast}`,
-      'account'
-    );
-    setSessions(nextSessions);
-    addToast('success', 'Profile Saved', 'Your profile details have been updated.');
+      const res = await updateMeApi(payload, 'admin');
+      const u = res.data;
+      const updatedUser = {
+        ...currentUser,
+        firstName: u.first_name || '',
+        lastName: u.last_name || '',
+        phone: u.phone || '',
+        profilePic: u.profile_pic || '',
+      };
+      setCurrentUser(updatedUser);
+      setProfilePicFile(null);
+      setRemovePic(false);
+      setAdminUser((prev) =>
+        prev
+          ? {
+              ...prev,
+              firstName: updatedUser.firstName,
+              lastName: updatedUser.lastName,
+              name: u.full_name || `${updatedUser.firstName} ${updatedUser.lastName}`.trim(),
+              phone: updatedUser.phone,
+              profilePic: updatedUser.profilePic,
+            }
+          : prev
+      );
+      addToast('success', 'Profile Saved', 'Your profile details have been updated.');
+    } catch (err) {
+      addToast('error', 'Update Failed', err.message || 'Could not update profile.');
+    } finally {
+      setSavingProfile(false);
+    }
   };
 
-  const handleUpdatePassword = (e) => {
+  const handleUpdatePassword = async (e) => {
     e.preventDefault();
-    const storedPwd = getStoredAdminPassword();
     const nextErrors = {};
 
     if (!pwdForm.currentPassword) {
       nextErrors.currentPassword = 'Enter your current password.';
-    } else if (pwdForm.currentPassword !== storedPwd) {
-      nextErrors.currentPassword = 'Current password is incorrect.';
     }
-
-    if (!pwdForm.newPassword || pwdForm.newPassword.length < 8) {
-      nextErrors.newPassword = 'New password must be at least 8 characters.';
+    if (!pwdForm.newPassword || pwdForm.newPassword.length < 6) {
+      nextErrors.newPassword = 'New password must be at least 6 characters.';
     } else if (pwdForm.newPassword === pwdForm.currentPassword) {
       nextErrors.newPassword = 'New password must be different from current password.';
     }
-
     if (pwdForm.confirmPassword !== pwdForm.newPassword) {
       nextErrors.confirmPassword = 'Passwords do not match.';
     }
@@ -161,17 +245,24 @@ export default function AdminProfilePage() {
       return;
     }
 
-    saveAdminPassword(pwdForm.newPassword);
-    setPwdForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
-    setPwdErrors({});
-
-    const nextSessions = appendAdminSessionEvent(
-      'Password Changed',
-      'Account password updated successfully by administrator',
-      'address'
-    );
-    setSessions(nextSessions);
-    addToast('success', 'Password Updated', 'Your password has been changed securely.');
+    setSavingPwd(true);
+    try {
+      await changePasswordApi(
+        {
+          current_password: pwdForm.currentPassword,
+          new_password: pwdForm.newPassword,
+          confirm_password: pwdForm.confirmPassword,
+        },
+        'admin'
+      );
+      setPwdForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
+      setPwdErrors({});
+      addToast('success', 'Password Updated', 'Your password has been changed securely.');
+    } catch (err) {
+      setPwdErrors({ currentPassword: err.message || 'Could not update password.' });
+    } finally {
+      setSavingPwd(false);
+    }
   };
 
   const roleMeta = getRoleMeta(currentUser.role);
@@ -241,9 +332,11 @@ export default function AdminProfilePage() {
                         <button
                           type="button"
                           className="cf-admin-avatar-remove-link"
-                          onClick={() =>
-                            setProfileForm((prev) => ({ ...prev, profilePic: '' }))
-                          }
+                          onClick={() => {
+                            setProfilePicFile(null);
+                            setRemovePic(true);
+                            setProfileForm((prev) => ({ ...prev, profilePic: '' }));
+                          }}
                         >
                           Remove photo
                         </button>
@@ -320,7 +413,7 @@ export default function AdminProfilePage() {
                 </div>
 
                 <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                  <Button type="submit" variant="primary" size="sm" icon={Save}>
+                  <Button type="submit" variant="primary" size="sm" loading={savingProfile} icon={Save}>
                     Save Profile
                   </Button>
                 </div>
@@ -414,7 +507,7 @@ export default function AdminProfilePage() {
                 </div>
 
                 <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                  <Button type="submit" variant="primary" size="sm" icon={KeyRound}>
+                  <Button type="submit" variant="primary" size="sm" loading={savingPwd} icon={KeyRound}>
                     Update Password
                   </Button>
                 </div>
@@ -423,15 +516,15 @@ export default function AdminProfilePage() {
           </Card>
         </div>
 
-        {/* Right Column: Login Session Timeline */}
+        {/* Right Column: Account & Session Status */}
         <div className="cf-shopify-side-col">
           <Card>
             <Card.Header
-              title="Login & Session Timeline"
-              subtitle="Recent sign-ins and security activity for your account"
+              title="Account & Session Status"
+              subtitle="Active workspace credentials and permissions"
               action={
-                <Badge dot variant="completed" size="sm">
-                  Active
+                <Badge dot variant={statusMeta.variant} size="sm">
+                  {statusMeta.label}
                 </Badge>
               }
             />
@@ -439,14 +532,17 @@ export default function AdminProfilePage() {
               <div className="cf-admin-session-active-bar">
                 <CheckCircle2 size={15} />
                 <div>
-                  <strong>Current Session Verified</strong>
+                  <strong>Authenticated Session</strong>
                   <span>
                     <Clock size={11} /> Last active: {currentUser.lastActive || 'Just now'}
                   </span>
                 </div>
               </div>
-
-              <ActivityTimeline items={sessions} emptyText="No session events recorded." />
+              <div style={{ marginTop: '12px', fontSize: '0.82rem', color: 'var(--cf-text-muted)', display: 'grid', gap: '8px' }}>
+                <div><strong>Role:</strong> {roleMeta.label}</div>
+                <div><strong>Email:</strong> {currentUser.email}</div>
+                <div><strong>Permissions:</strong> {roleMeta.description}</div>
+              </div>
             </Card.Body>
           </Card>
         </div>

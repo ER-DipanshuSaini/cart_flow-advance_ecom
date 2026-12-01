@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Lock, LogOut } from 'lucide-react';
 import { Button, Card, Input } from '../../../components/ui';
+import { changePasswordApi } from '../../../services/accountsApi';
 
 export default function SecurityTab({ customer, onPasswordUpdated, onLogout }) {
   const [passwordForm, setPasswordForm] = useState({
@@ -9,8 +10,9 @@ export default function SecurityTab({ customer, onPasswordUpdated, onLogout }) {
     confirmPassword: '',
   });
   const [passwordError, setPasswordError] = useState('');
+  const [loading, setLoading] = useState(false);
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setPasswordError('');
     if (!passwordForm.currentPassword || !passwordForm.newPassword || !passwordForm.confirmPassword) {
@@ -25,8 +27,24 @@ export default function SecurityTab({ customer, onPasswordUpdated, onLogout }) {
       setPasswordError('New password and confirmation do not match.');
       return;
     }
-    setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
-    onPasswordUpdated();
+
+    setLoading(true);
+    try {
+      await changePasswordApi(
+        {
+          current_password: passwordForm.currentPassword,
+          new_password: passwordForm.newPassword,
+          confirm_password: passwordForm.confirmPassword,
+        },
+        'customer'
+      );
+      setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
+      onPasswordUpdated();
+    } catch (err) {
+      setPasswordError(err.message || 'Could not update password.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -75,7 +93,7 @@ export default function SecurityTab({ customer, onPasswordUpdated, onLogout }) {
         </div>
 
         <div className="cf-form-actions-bar">
-          <Button type="submit" variant="primary" icon={Lock}>
+          <Button type="submit" variant="primary" loading={loading} icon={Lock}>
             Update Password
           </Button>
         </div>

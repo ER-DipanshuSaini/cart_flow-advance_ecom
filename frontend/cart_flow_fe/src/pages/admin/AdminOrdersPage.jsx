@@ -45,7 +45,7 @@ export default function AdminOrdersPage() {
   const [statusFilter, setStatusFilter] = useState('all');
   const [paymentFilter, setPaymentFilter] = useState('all');
   const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState(6);
+  const [pageSize, setPageSize] = useState(10);
   const [trendRange, setTrendRange] = useState('All');
 
   useEffect(() => {
@@ -442,7 +442,7 @@ export default function AdminOrdersPage() {
               currentPage,
               pageSize,
               totalItems: filteredOrders.length,
-              pageSizeOptions: [6, 10, 20],
+              pageSizeOptions: [10, 20, 50, 100],
               onPageChange: setCurrentPage,
               onPageSizeChange: (newSize) => {
                 setPageSize(newSize);

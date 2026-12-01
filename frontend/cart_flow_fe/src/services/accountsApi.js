@@ -85,3 +85,87 @@ export function changePasswordApi(payload, authScope = 'customer') {
     authScope,
   });
 }
+
+export function listAddressesApi() {
+  return apiRequest('/addresses/', { method: 'GET', authScope: 'customer' });
+}
+
+export function createAddressApi(payload) {
+  return apiRequest('/addresses/', {
+    method: 'POST',
+    body: payload,
+    authScope: 'customer',
+  });
+}
+
+export function updateAddressApi(id, payload) {
+  return apiRequest(`/addresses/${id}/`, {
+    method: 'PATCH',
+    body: payload,
+    authScope: 'customer',
+  });
+}
+
+export function deleteAddressApi(id) {
+  return apiRequest(`/addresses/${id}/`, {
+    method: 'DELETE',
+    authScope: 'customer',
+  });
+}
+
+export function listAdminUsersApi(params = {}) {
+  const qs = new URLSearchParams(params).toString();
+  return apiRequest(`/admin/users/${qs ? `?${qs}` : ''}`, {
+    method: 'GET',
+    authScope: 'admin',
+  });
+}
+
+export function createAdminUserApi(payload) {
+  const isMultipart = payload instanceof FormData;
+  return apiRequest('/admin/users/', {
+    method: 'POST',
+    body: payload,
+    authScope: 'admin',
+    isMultipart,
+  });
+}
+
+export function updateAdminUserApi(id, payload) {
+  const isMultipart = payload instanceof FormData;
+  return apiRequest(`/admin/users/${id}/`, {
+    method: 'PATCH',
+    body: payload,
+    authScope: 'admin',
+    isMultipart,
+  });
+}
+
+export function suspendAdminUserApi(id) {
+  return apiRequest(`/admin/users/${id}/suspend/`, {
+    method: 'POST',
+    authScope: 'admin',
+  });
+}
+
+export function reactivateAdminUserApi(id) {
+  return apiRequest(`/admin/users/${id}/reactivate/`, {
+    method: 'POST',
+    authScope: 'admin',
+  });
+}
+
+export function listAdminCustomersApi(params = {}) {
+  const qs = new URLSearchParams(params).toString();
+  return apiRequest(`/admin/customers/${qs ? `?${qs}` : ''}`, {
+    method: 'GET',
+    authScope: 'admin',
+  });
+}
+
+export function getAdminCustomerApi(id) {
+  return apiRequest(`/admin/customers/${id}/`, {
+    method: 'GET',
+    authScope: 'admin',
+  });
+}

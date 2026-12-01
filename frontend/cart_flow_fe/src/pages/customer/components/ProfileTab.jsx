@@ -7,6 +7,7 @@ export default function ProfileTab({
   profileForm,
   setProfileForm,
   defaultAddress,
+  savingProfile = false,
   onProfilePicChange,
   onRemoveProfilePic,
   onSaveProfile,
@@ -88,7 +89,7 @@ export default function ProfileTab({
         </div>
 
         <div className="cf-form-actions-bar">
-          <Button type="submit" variant="primary" icon={CheckCircle2}>
+          <Button type="submit" variant="primary" loading={savingProfile} icon={CheckCircle2}>
             Save Changes
           </Button>
         </div>

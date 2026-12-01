@@ -202,11 +202,17 @@ export function AuthProvider({ children }) {
   };
 
   const updateCustomer = async (updates) => {
-    const payload = {
-      ...(updates.firstName !== undefined ? { first_name: updates.firstName } : {}),
-      ...(updates.lastName !== undefined ? { last_name: updates.lastName } : {}),
-      ...(updates.phone !== undefined ? { phone: updates.phone } : {}),
-    };
+    const payload =
+      updates instanceof FormData
+        ? updates
+        : {
+            ...(updates.firstName !== undefined ? { first_name: updates.firstName } : {}),
+            ...(updates.lastName !== undefined ? { last_name: updates.lastName } : {}),
+            ...(updates.phone !== undefined ? { phone: updates.phone } : {}),
+            ...(updates.profilePic === '' || updates.profilePic === null
+              ? { profile_pic: null }
+              : {}),
+          };
     const res = await updateMeApi(payload, 'customer');
     const normalized = normalizeUser(res.data);
     setCustomer(normalized);

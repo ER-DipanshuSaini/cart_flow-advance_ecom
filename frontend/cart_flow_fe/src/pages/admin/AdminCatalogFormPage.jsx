@@ -89,7 +89,7 @@ export default function AdminCatalogFormPage() {
   const [form, setForm] = useState(() => buildInitialCatalogForm(existingCatalog));
   const [errors, setErrors] = useState({});
   const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState(6);
+  const [pageSize, setPageSize] = useState(10);
 
   // Hide-catalog guard modal (when catalog has mapped products)
   const [hideModalOpen, setHideModalOpen] = useState(false);
@@ -598,7 +598,7 @@ export default function AdminCatalogFormPage() {
                   setPageSize(nextSize);
                   setCurrentPage(1);
                 },
-                pageSizeOptions: [6, 10, 20],
+                pageSizeOptions: [10, 20, 50, 100],
               }}
               columns={[
                 {

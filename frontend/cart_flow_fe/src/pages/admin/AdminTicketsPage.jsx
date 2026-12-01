@@ -55,7 +55,7 @@ export default function AdminTicketsPage() {
   const [statusFilter, setStatusFilter] = useState('all');
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState(6);
+  const [pageSize, setPageSize] = useState(10);
 
   // Active Ticket Resolution Modal
   const [selectedTicketRef, setSelectedTicketRef] = useState(null);
@@ -485,7 +485,7 @@ export default function AdminTicketsPage() {
               currentPage,
               pageSize,
               totalItems: filteredTickets.length,
-              pageSizeOptions: [6, 10, 20],
+              pageSizeOptions: [10, 20, 50, 100],
               onPageChange: setCurrentPage,
               onPageSizeChange: (newSize) => {
                 setPageSize(newSize);

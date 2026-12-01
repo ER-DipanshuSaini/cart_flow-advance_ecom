@@ -1,5 +1,5 @@
 import React from 'react';
-import { Routes, Route, Navigate } from 'react-router-dom';
+import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { OverlayLoader } from '../components/ui';
 import StorefrontLayout from '../layouts/StorefrontLayout';
@@ -32,6 +32,29 @@ import AdminUsersPage from '../pages/admin/AdminUsersPage';
 import AdminProfilePage from '../pages/admin/AdminProfilePage';
 import AdminTicketsPage from '../pages/admin/AdminTicketsPage';
 
+function RequireAuth({ scope, redirectTo, children }) {
+  const { customer, adminUser } = useAuth();
+  const location = useLocation();
+  const isAuthenticated = scope === 'admin' ? Boolean(adminUser) : Boolean(customer);
+  if (!isAuthenticated) {
+    return <Navigate to={redirectTo} replace state={{ from: location }} />;
+  }
+  return children;
+}
+
+function GuestOnly({ scope, defaultRedirect, children }) {
+  const { customer, adminUser } = useAuth();
+  const location = useLocation();
+  const isAuthenticated = scope === 'admin' ? Boolean(adminUser) : Boolean(customer);
+  if (isAuthenticated) {
+    const target = location.state?.from?.pathname
+      ? `${location.state.from.pathname}${location.state.from.search || ''}`
+      : defaultRedirect;
+    return <Navigate to={target} replace />;
+  }
+  return children;
+}
+
 export default function AppRoutes() {
   const { authLoading } = useAuth();
 
@@ -57,21 +80,63 @@ export default function AppRoutes() {
         <Route path="/cart" element={<CartPage />} />
         <Route path="/checkout" element={<CheckoutPage />} />
         <Route path="/order-confirmation" element={<OrderConfirmationPage />} />
-        <Route path="/account" element={<CustomerDashboard />} />
+        <Route
+          path="/account"
+          element={
+            <RequireAuth scope="customer" redirectTo="/login">
+              <CustomerDashboard />
+            </RequireAuth>
+          }
+        />
         {/* UI Kit & Component Workshop */}
         <Route path="/components" element={<ShowcasePage />} />
       </Route>
 
       {/* Standalone Full-Page Auth Routes */}
-      <Route path="/login" element={<LoginPage />} />
-      <Route path="/register" element={<RegisterPage />} />
-      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+      <Route
+        path="/login"
+        element={
+          <GuestOnly scope="customer" defaultRedirect="/account">
+            <LoginPage />
+          </GuestOnly>
+        }
+      />
+      <Route
+        path="/register"
+        element={
+          <GuestOnly scope="customer" defaultRedirect="/account">
+            <RegisterPage />
+          </GuestOnly>
+        }
+      />
+      <Route
+        path="/forgot-password"
+        element={
+          <GuestOnly scope="customer" defaultRedirect="/account">
+            <ForgotPasswordPage />
+          </GuestOnly>
+        }
+      />
 
       {/* 2. Hidden Admin Gate (Direct non-public path with credentials prompt) */}
-      <Route path="/admin-portal" element={<AdminLoginPage />} />
+      <Route
+        path="/admin-portal"
+        element={
+          <GuestOnly scope="admin" defaultRedirect="/admin/overview">
+            <AdminLoginPage />
+          </GuestOnly>
+        }
+      />
 
       {/* 3. Dedicated Admin & Operations Console (BattleOne Workspace) */}
-      <Route path="/admin" element={<AdminLayout />}>
+      <Route
+        path="/admin"
+        element={
+          <RequireAuth scope="admin" redirectTo="/admin-portal">
+            <AdminLayout />
+          </RequireAuth>
+        }
+      >
         <Route index element={<Navigate to="/admin/overview" replace />} />
         <Route path="overview" element={<AdminOverviewPage />} />
         <Route path="console" element={<Navigate to="/admin/overview" replace />} />
