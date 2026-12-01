@@ -73,6 +73,8 @@ export default function CustomerDashboard() {
   const [addresses, setAddresses] = useState([]);
   const [addressesLoaded, setAddressesLoaded] = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [profileErrors, setProfileErrors] = useState({});
 
   const mapApiAddress = (a) => ({
     id: a.id,
@@ -125,14 +127,16 @@ export default function CustomerDashboard() {
 
   // Profile Form State (email is fixed/readOnly)
   const [profileForm, setProfileForm] = useState({
-    name: customer?.name || '',
+    firstName: customer?.firstName || '',
+    lastName: customer?.lastName || '',
     phone: customer?.phone || '',
     profilePic: customer?.profilePic || '',
   });
 
   useEffect(() => {
     setProfileForm({
-      name: customer?.name || '',
+      firstName: customer?.firstName || '',
+      lastName: customer?.lastName || '',
       phone: customer?.phone || '',
       profilePic: customer?.profilePic || '',
     });
@@ -157,7 +161,9 @@ export default function CustomerDashboard() {
         .reduce((sum, o) => sum + (Number(o.total) || 0), 0),
     [orders]
   );
-  const defaultAddress = addresses[0] || null;
+  const defaultAddress = addressesLoaded
+    ? addresses[0] || null
+    : customer?.defaultAddress || null;
 
   const handleLogout = () => {
     logoutCustomer();
@@ -166,12 +172,19 @@ export default function CustomerDashboard() {
 
   // Profile Handlers
   const handleProfilePicChange = async (e) => {
-    const file = e.target.files?.[0];
+    const input = e.target;
+    const file = input.files?.[0];
+    input.value = '';
     if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      addToast('error', 'Invalid File', 'Please select a JPG, PNG, or WebP image.');
+      return;
+    }
     if (file.size > 2 * 1024 * 1024) {
       addToast('error', 'Image Too Large', 'Please choose an image smaller than 2 MB.');
       return;
     }
+    setUploadingPhoto(true);
     try {
       const formData = new FormData();
       formData.append('profile_pic', file);
@@ -179,38 +192,56 @@ export default function CustomerDashboard() {
       addToast('success', 'Photo Updated', 'Your profile photo has been updated.');
     } catch (err) {
       addToast('error', 'Upload Failed', err.message || 'Could not update profile photo.');
+    } finally {
+      setUploadingPhoto(false);
     }
   };
 
   const handleRemoveProfilePic = async () => {
+    setUploadingPhoto(true);
     try {
       await updateCustomer({ profilePic: null });
       addToast('info', 'Photo Removed', 'Profile photo has been reset to your initials.');
     } catch (err) {
       addToast('error', 'Update Failed', err.message || 'Could not remove photo.');
+    } finally {
+      setUploadingPhoto(false);
     }
   };
 
   const handleSaveProfile = async (e) => {
     e.preventDefault();
-    const cleanName = profileForm.name.trim();
-    if (!cleanName) {
-      addToast('error', 'Name Required', 'Please enter your full name.');
+    const firstName = profileForm.firstName.trim();
+    const lastName = profileForm.lastName.trim();
+    const phone = profileForm.phone.trim();
+    const nextErrors = {};
+    if (!firstName) nextErrors.firstName = 'First name is required.';
+    if (phone && !/^[+\d\s()-]{7,20}$/.test(phone)) {
+      nextErrors.phone = 'Enter a valid phone number.';
+    }
+    if (Object.keys(nextErrors).length > 0) {
+      setProfileErrors(nextErrors);
+      addToast('error', 'Invalid Input', Object.values(nextErrors)[0]);
       return;
     }
-    const parts = cleanName.split(/\s+/);
-    const firstName = parts[0] || '';
-    const lastName = parts.slice(1).join(' ');
 
+    setProfileErrors({});
     setSavingProfile(true);
     try {
       await updateCustomer({
         firstName,
         lastName,
-        phone: profileForm.phone.trim(),
+        phone,
       });
-      addToast('success', 'Profile Updated', 'Your name and phone number have been saved.');
+      addToast('success', 'Profile Updated', 'Your profile details have been saved.');
     } catch (err) {
+      if (err?.errors) {
+        setProfileErrors({
+          firstName: err.errors.first_name?.[0],
+          lastName: err.errors.last_name?.[0],
+          phone: err.errors.phone?.[0],
+        });
+      }
       addToast('error', 'Save Failed', err.message || 'Could not update profile.');
     } finally {
       setSavingProfile(false);
@@ -602,8 +633,11 @@ export default function CustomerDashboard() {
               customer={customer}
               profileForm={profileForm}
               setProfileForm={setProfileForm}
+              profileErrors={profileErrors}
+              setProfileErrors={setProfileErrors}
               defaultAddress={defaultAddress}
               savingProfile={savingProfile}
+              uploadingPhoto={uploadingPhoto}
               onProfilePicChange={handleProfilePicChange}
               onRemoveProfilePic={handleRemoveProfilePic}
               onSaveProfile={handleSaveProfile}

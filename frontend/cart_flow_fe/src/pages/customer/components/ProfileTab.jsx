@@ -1,18 +1,27 @@
 import React from 'react';
 import { Camera, CheckCircle2 } from 'lucide-react';
-import { Button, Card, Input } from '../../../components/ui';
+import { Badge, Button, Card, Input } from '../../../components/ui';
 
 export default function ProfileTab({
   customer,
   profileForm,
   setProfileForm,
+  profileErrors = {},
+  setProfileErrors,
   defaultAddress,
   savingProfile = false,
+  uploadingPhoto = false,
   onProfilePicChange,
   onRemoveProfilePic,
   onSaveProfile,
   onManageAddresses,
 }) {
+  const clearFieldError = (field) => {
+    if (profileErrors?.[field] && setProfileErrors) {
+      setProfileErrors((prev) => ({ ...prev, [field]: undefined }));
+    }
+  };
+
   return (
     <div className="cf-cust-tab-panel">
       <div className="cf-panel-header">
@@ -21,6 +30,16 @@ export default function ProfileTab({
           <p className="cf-panel-subtitle">
             Update your profile photo, name, and phone number. Your registered email cannot be changed.
           </p>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+          <Badge variant={customer?.status === 'Active' ? 'completed' : 'warning'}>
+            {customer?.status || 'Active'}
+          </Badge>
+          {customer?.joined && (
+            <span style={{ fontSize: '0.8rem', color: 'var(--cf-text-muted)' }}>
+              Member since {customer.joined}
+            </span>
+          )}
         </div>
       </div>
 
@@ -31,20 +50,28 @@ export default function ProfileTab({
             {profileForm.profilePic ? (
               <img src={profileForm.profilePic} alt="Profile" />
             ) : (
-              <span>{profileForm.name?.charAt(0)?.toUpperCase() || 'U'}</span>
+              <span>
+                {customer?.avatar ||
+                  profileForm.firstName?.charAt(0)?.toUpperCase() ||
+                  'U'}
+              </span>
             )}
           </div>
           <div className="cf-profile-pic-controls">
             <h4>Profile Photo</h4>
-            <p>JPG or PNG up to 2 MB</p>
+            <p>JPG, PNG or WebP up to 2 MB</p>
             <div className="cf-profile-pic-btns">
-              <label className="cf-upload-photo-btn">
+              <label
+                className="cf-upload-photo-btn"
+                style={uploadingPhoto ? { opacity: 0.6, pointerEvents: 'none' } : undefined}
+              >
                 <Camera size={14} />
-                <span>Upload Photo</span>
+                <span>{uploadingPhoto ? 'Uploading...' : 'Upload Photo'}</span>
                 <input
                   type="file"
                   accept="image/*"
                   onChange={onProfilePicChange}
+                  disabled={uploadingPhoto}
                   hidden
                 />
               </label>
@@ -53,6 +80,7 @@ export default function ProfileTab({
                   type="button"
                   size="sm"
                   variant="ghost"
+                  disabled={uploadingPhoto}
                   onClick={onRemoveProfilePic}
                 >
                   Remove
@@ -64,25 +92,43 @@ export default function ProfileTab({
 
         <div className="cf-form-row-2">
           <Input
-            label="Full Name *"
-            value={profileForm.name}
-            onChange={(e) => setProfileForm({ ...profileForm, name: e.target.value })}
-            placeholder="Enter your full name"
+            label="First Name *"
+            value={profileForm.firstName}
+            error={profileErrors?.firstName}
+            onChange={(e) => {
+              clearFieldError('firstName');
+              setProfileForm({ ...profileForm, firstName: e.target.value });
+            }}
+            placeholder="Enter your first name"
           />
+          <Input
+            label="Last Name"
+            value={profileForm.lastName}
+            error={profileErrors?.lastName}
+            onChange={(e) => {
+              clearFieldError('lastName');
+              setProfileForm({ ...profileForm, lastName: e.target.value });
+            }}
+            placeholder="Enter your last name"
+          />
+        </div>
+
+        <div className="cf-form-row-2">
           <Input
             label="Phone Number"
             type="tel"
             value={profileForm.phone}
-            onChange={(e) => setProfileForm({ ...profileForm, phone: e.target.value })}
+            error={profileErrors?.phone}
+            onChange={(e) => {
+              clearFieldError('phone');
+              setProfileForm({ ...profileForm, phone: e.target.value });
+            }}
             placeholder="+91 98765 43210"
           />
-        </div>
-
-        <div className="cf-form-row-1">
           <Input
             label="Email Address (Fixed)"
             type="email"
-            value={customer?.email || 'customer@cartflow.in'}
+            value={customer?.email || ''}
             readOnly
             disabled
           />

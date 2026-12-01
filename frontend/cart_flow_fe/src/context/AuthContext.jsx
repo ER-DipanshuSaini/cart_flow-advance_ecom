@@ -51,6 +51,21 @@ function normalizeUser(apiUser) {
           year: 'numeric',
         })
       : '',
+    defaultAddress: apiUser.default_address
+      ? {
+          id: apiUser.default_address.id,
+          label: apiUser.default_address.label || 'Home',
+          name: apiUser.default_address.full_name || '',
+          phone: apiUser.default_address.phone || '',
+          address: apiUser.default_address.line1 || '',
+          landmark: apiUser.default_address.line2 || '',
+          city: apiUser.default_address.city || '',
+          state: apiUser.default_address.state || '',
+          postalCode: apiUser.default_address.pincode || '',
+          country: apiUser.default_address.country || 'India',
+          isDefault: Boolean(apiUser.default_address.is_default),
+        }
+      : null,
   };
 }
 

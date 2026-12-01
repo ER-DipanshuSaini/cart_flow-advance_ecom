@@ -9,6 +9,7 @@ from .services import is_protected_super_admin
 class UserSummarySerializer(serializers.ModelSerializer):
     full_name = serializers.ReadOnlyField()
     avatar_initials = serializers.ReadOnlyField()
+    default_address = serializers.SerializerMethodField()
 
     class Meta:
         model = User
@@ -26,8 +27,29 @@ class UserSummarySerializer(serializers.ModelSerializer):
             "status",
             "last_active",
             "created_at",
+            "default_address",
         ]
         read_only_fields = fields
+
+    def get_default_address(self, obj):
+        if obj.user_type != User.UserType.CUSTOMER:
+            return None
+        addr = obj.addresses.filter(is_default=True).first() or obj.addresses.first()
+        if not addr:
+            return None
+        return {
+            "id": addr.id,
+            "label": addr.label,
+            "full_name": addr.full_name,
+            "phone": addr.phone,
+            "line1": addr.line1,
+            "line2": addr.line2,
+            "city": addr.city,
+            "state": addr.state,
+            "pincode": addr.pincode,
+            "country": addr.country,
+            "is_default": addr.is_default,
+        }
 
 
 class EmailOnlySerializer(serializers.Serializer):
