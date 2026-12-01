@@ -3,7 +3,7 @@ import { useState, useCallback } from 'react';
 /**
  * Reusable toast notification state manager.
  */
-export function useToasts(autoDismissMs = 0) {
+export function useToasts(autoDismissMs = 5000) {
   const [toasts, setToasts] = useState([]);
 
   const removeToast = useCallback((id) => {
@@ -13,12 +13,9 @@ export function useToasts(autoDismissMs = 0) {
   const addToast = useCallback(
     (type, title, message) => {
       const id = Date.now() + Math.random();
-      setToasts((prev) => [...prev, { id, type, title, message }]);
-      if (autoDismissMs > 0) {
-        setTimeout(() => removeToast(id), autoDismissMs);
-      }
+      setToasts((prev) => [...prev, { id, type, title, message, duration: autoDismissMs }]);
     },
-    [autoDismissMs, removeToast]
+    [autoDismissMs]
   );
 
   return { toasts, addToast, removeToast };

@@ -1,27 +1,14 @@
-import React, { useState, useCallback } from 'react';
+import React from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, CheckCircle2 } from 'lucide-react';
 import { Badge, ThemeToggle, ToastContainer } from '../../components/ui';
+import { useToasts } from '../../hooks/useToasts';
 import './Auth.css';
 
 export const isValidEmail = (email) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test((email || '').trim());
 
 export function useAuthToasts() {
-  const [toasts, setToasts] = useState([]);
-
-  const addToast = useCallback((type, title, message) => {
-    const id = Date.now() + Math.random();
-    setToasts((prev) => [...prev, { id, type, title, message }]);
-    setTimeout(() => {
-      setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 3600);
-  }, []);
-
-  const removeToast = useCallback((id) => {
-    setToasts((prev) => prev.filter((t) => t.id !== id));
-  }, []);
-
-  return { toasts, addToast, removeToast };
+  return useToasts(5000);
 }
 
 export function GoogleAuthButton({ label = 'Continue with Google' }) {
