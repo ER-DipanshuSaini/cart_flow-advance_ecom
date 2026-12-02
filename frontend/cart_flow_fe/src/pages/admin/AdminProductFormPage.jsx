@@ -48,15 +48,19 @@ import {
   getColorLabel,
   getProductOrdersSample,
   getProductStatusMeta,
-  loadCatalogs,
-  loadInventoryProducts,
-  loadSuppliers,
   normalizeCarePoints,
   normalizeColorHex,
-  saveInventoryProducts,
-  saveSuppliers,
   validateStorefrontImageFiles,
 } from '../../data/inventoryProducts';
+import {
+  createAdminProductApi,
+  createAdminSupplierApi,
+  getAdminProductApi,
+  listAdminCatalogsApi,
+  listAdminSuppliersApi,
+  updateAdminProductApi,
+  uploadAdminProductImageApi,
+} from '../../services/catalogApi';
 import './AdminConsole.css';
 
 const MAX_MEDIA_IMAGES = 20;
@@ -71,17 +75,6 @@ const MAX_FAQ_A_CHARS = 300;
 const FALLBACK_IMAGE =
   'https://images.unsplash.com/photo-1507679799987-c73779587ccf?auto=format&fit=crop&w=800&q=80';
 
-function generateNextSku(products, category) {
-  const prefix =
-    (category || 'PRD')
-      .replace(/[^A-Za-z]/g, '')
-      .slice(0, 3)
-      .toUpperCase() || 'PRD';
-  const nextNum =
-    products.reduce((max, p) => Math.max(max, Number(p.id) || 0), 0) + 1;
-  return `CF-${prefix}-${String(nextNum).padStart(3, '0')}`;
-}
-
 function toShortSnippet(text = '', limit = 140) {
   const clean = stripHtmlTags(text);
   if (clean.length <= limit) return clean;
@@ -90,7 +83,60 @@ function toShortSnippet(text = '', limit = 140) {
   return `${(lastSpace > 40 ? sliced.slice(0, lastSpace) : sliced).trim()}...`;
 }
 
-function buildInitialForm(existingProduct, existingProducts) {
+function mapApiProductDetail(apiProd) {
+  if (!apiProd) return null;
+  const variants = [];
+  (apiProd.sizes || []).forEach((s) => {
+    (s.colors || []).forEach((c) => {
+      const hex = normalizeColorHex(c.color);
+      variants.push({
+        key: `${s.size}__${hex}`,
+        size: s.size,
+        color: hex,
+        qty: Number(c.qty || 0),
+      });
+    });
+  });
+  const galleryImages = (apiProd.images || []).map((img) => img.image).filter(Boolean);
+  const parsedTags = Array.isArray(apiProd.tags)
+    ? apiProd.tags
+    : String(apiProd.tags || '')
+        .split(',')
+        .map((t) => t.trim())
+        .filter(Boolean);
+
+  return {
+    id: apiProd.id,
+    title: apiProd.title || '',
+    shortDescription: apiProd.short_description || '',
+    sku: `CF-PRD-${String(apiProd.id).padStart(3, '0')}`,
+    category: apiProd.catalog_name || '',
+    supplier: apiProd.supplier_name || '',
+    description: apiProd.description || '',
+    price: Number(apiProd.selling_price || 0),
+    originalPrice: Number(apiProd.mrp || 0),
+    costPrice: '',
+    reorderLevel: 10,
+    status: apiProd.status || 'Active',
+    imageUrl: apiProd.primary_image || galleryImages[0] || '',
+    galleryImages,
+    tags: parsedTags,
+    defaultSize: apiProd.default_size || apiProd.sizes?.[0]?.size || 'S',
+    sizes: (apiProd.sizes || []).map((s) => s.size),
+    variants,
+    careInstructions: (apiProd.care_instructions || []).map((ci) => ({
+      title: ci.heading || '',
+      description: ci.description || '',
+    })),
+    faqs: (apiProd.faqs || []).map((f) => ({
+      q: f.question || '',
+      a: f.answer || '',
+    })),
+    activityLogs: [],
+  };
+}
+
+function buildInitialForm(existingProduct) {
   if (existingProduct) {
     return {
       title: existingProduct.title || '',
@@ -98,8 +144,8 @@ function buildInitialForm(existingProduct, existingProducts) {
         existingProduct.shortDescription ||
         toShortSnippet(existingProduct.description, 140),
       sku: existingProduct.sku || '',
-      category: existingProduct.category || (loadCatalogs()[0]?.name || 'Old Money'),
-      supplier: existingProduct.supplier || 'CartFlow Atelier',
+      category: existingProduct.category || '',
+      supplier: existingProduct.supplier || '',
       description: existingProduct.description || '',
       price: String(existingProduct.price ?? ''),
       originalPrice: existingProduct.originalPrice
@@ -132,13 +178,12 @@ function buildInitialForm(existingProduct, existingProducts) {
     };
   }
 
-  const defaultCat = loadCatalogs()[0]?.name || 'Old Money';
   return {
     title: '',
     shortDescription: '',
     sku: '',
-    category: defaultCat,
-    supplier: loadSuppliers()[0]?.name || 'CartFlow Atelier',
+    category: '',
+    supplier: '',
     description: '',
     price: '',
     originalPrice: '',
@@ -166,14 +211,13 @@ export default function AdminProductFormPage() {
   const navigate = useNavigate();
   const { toasts, addToast, removeToast } = useToasts(3200);
 
-  const existingProducts = useMemo(() => loadInventoryProducts(), [id]);
   const isEditMode = Boolean(id);
-  const existingProduct = useMemo(
-    () => (isEditMode ? existingProducts.find((p) => String(p.id) === String(id)) : null),
-    [existingProducts, id, isEditMode]
-  );
+  const [existingProduct, setExistingProduct] = useState(null);
+  const [loadingProduct, setLoadingProduct] = useState(isEditMode);
+  const [saving, setSaving] = useState(false);
+  const [pendingImageFiles, setPendingImageFiles] = useState([]);
 
-  const [form, setForm] = useState(() => buildInitialForm(existingProduct, existingProducts));
+  const [form, setForm] = useState(() => buildInitialForm(null));
 
   const [errors, setErrors] = useState({});
 
@@ -199,16 +243,53 @@ export default function AdminProductFormPage() {
   const [ordersPage, setOrdersPage] = useState(1);
 
   // Catalogs & Suppliers lists + Add Supplier Modal
-  const [catalogs] = useState(loadCatalogs);
-  const [suppliers, setSuppliers] = useState(loadSuppliers);
+  const [catalogs, setCatalogs] = useState([]);
+  const [suppliers, setSuppliers] = useState([]);
   const [supplierModalOpen, setSupplierModalOpen] = useState(false);
   const [supplierForm, setSupplierForm] = useState({ name: '', contact: '', address: '' });
   const [supplierErrors, setSupplierErrors] = useState({});
 
   // Persisted status lock (cannot revert back to Draft once active/non-draft) & confirmation modal
-  const [persistedStatus, setPersistedStatus] = useState(() => existingProduct?.status || 'Draft');
+  const [persistedStatus, setPersistedStatus] = useState('Draft');
   const [statusConfirmModal, setStatusConfirmModal] = useState(null);
   const isDraftLocked = isEditMode && persistedStatus !== 'Draft';
+
+  useEffect(() => {
+    let cancelled = false;
+    if (isEditMode) setLoadingProduct(true);
+    Promise.all([
+      listAdminCatalogsApi({ page_size: 10 }),
+      listAdminSuppliersApi({ page_size: 10 }),
+      isEditMode ? getAdminProductApi(id) : Promise.resolve(null),
+    ])
+      .then(([catRes, supRes, prodRes]) => {
+        if (cancelled) return;
+        const catRows = Array.isArray(catRes?.data) ? catRes.data : [];
+        const supRows = Array.isArray(supRes?.data) ? supRes.data : [];
+        setCatalogs(catRows);
+        setSuppliers(supRows);
+        if (isEditMode && prodRes?.data) {
+          const mapped = mapApiProductDetail(prodRes.data);
+          setExistingProduct(mapped);
+          setForm(buildInitialForm(mapped));
+          setPersistedStatus(mapped.status || 'Draft');
+          setSelectedSizeTab(mapped.sizes?.[0] || 'S');
+        } else if (!isEditMode) {
+          setForm((prev) => ({
+            ...prev,
+            category: prev.category || catRows[0]?.name || '',
+            supplier: prev.supplier || supRows[0]?.name || '',
+          }));
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setLoadingProduct(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [id, isEditMode]);
 
   const { sizes: activeSizes, colors: activeColors } = useMemo(
     () => deriveSizesAndColors(form.variants, [], []),
@@ -249,7 +330,7 @@ export default function AdminProductFormPage() {
   );
 
   useEffect(() => {
-    setForm(buildInitialForm(existingProduct, existingProducts));
+    setForm(buildInitialForm(existingProduct));
     setPersistedStatus(existingProduct?.status || 'Draft');
     setStatusConfirmModal(null);
     setSelectedSizeTab(existingProduct?.defaultSize || existingProduct?.sizes?.[0] || 'S');
@@ -259,7 +340,7 @@ export default function AdminProductFormPage() {
     setExpandedCareIdx(null);
     setExpandedFaqIdx(null);
     setErrors({});
-  }, [id, existingProduct, existingProducts]);
+  }, [id, existingProduct]);
 
   const visibleSizeGroups = useMemo(() => {
     const match = groupedBySize.find((g) => g.size === activeSizeKey);
@@ -275,21 +356,6 @@ export default function AdminProductFormPage() {
     () => (existingProduct ? getProductOrdersSample(existingProduct) : []),
     [existingProduct]
   );
-
-  if (isEditMode && !existingProduct) {
-    return (
-      <div className="cf-admin-content-inner">
-        <Card>
-          <Card.Header title="Product Not Found" subtitle={`No product matches ID #${id}.`} />
-          <Card.Body>
-            <Button variant="primary" onClick={() => navigate('/admin/inventory')}>
-              Back to Inventory
-            </Button>
-          </Card.Body>
-        </Card>
-      </div>
-    );
-  }
 
   const updateField = (key, value) => {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -459,6 +525,8 @@ export default function AdminProductFormPage() {
     }
 
     const accepted = uniqueNew.slice(0, availableSlots);
+    const acceptedFiles = rawFiles.slice(0, accepted.length);
+    setPendingImageFiles((prev) => [...prev, ...acceptedFiles]);
     if (uniqueNew.length > availableSlots) {
       addToast(
         'warning',
@@ -529,10 +597,10 @@ export default function AdminProductFormPage() {
   const totalTagChars = useMemo(() => form.tags.join(', ').length, [form.tags]);
 
   const catalogTagSuggestions = useMemo(() => {
-    const allSuggested = getCatalogTagSuggestions(form.category, existingProducts);
+    const allSuggested = getCatalogTagSuggestions(form.category, []);
     const activeLower = new Set(form.tags.map((t) => t.toLowerCase()));
     return allSuggested.filter((t) => !activeLower.has(t.toLowerCase())).slice(0, 10);
-  }, [form.category, form.tags, existingProducts]);
+  }, [form.category, form.tags]);
 
   const addTagsList = (rawCandidates = []) => {
     const nextTags = [...form.tags];
@@ -618,24 +686,27 @@ export default function AdminProductFormPage() {
       return;
     }
 
-    const created = {
-      id: `sup-${Date.now()}`,
+    createAdminSupplierApi({
       name: cleanName,
       contact: supplierForm.contact.trim(),
       address: supplierForm.address.trim(),
-    };
-    const nextSuppliers = [...suppliers, created];
-    setSuppliers(nextSuppliers);
-    saveSuppliers(nextSuppliers);
-    updateField('supplier', created.name);
-    setSupplierModalOpen(false);
-    addToast('success', 'Supplier Added', `${created.name} added to supplier directory.`);
+    })
+      .then((res) => {
+        const created = res?.data;
+        if (created) {
+          setSuppliers((prev) => [...prev, created]);
+          updateField('supplier', created.name);
+        }
+        setSupplierModalOpen(false);
+        addToast('success', 'Supplier Added', `${cleanName} added to supplier directory.`);
+      })
+      .catch((err) => {
+        addToast('error', 'Save Failed', err.message || 'Could not add supplier.');
+      });
   };
 
   const sellingNum = Math.max(0, Number(form.price) || 0);
   const mrpNum = Math.max(0, Number(form.originalPrice) || 0);
-  const costNum = Math.max(0, Number(form.costPrice) || 0);
-  const reorderNum = Math.max(0, Number(form.reorderLevel) || 0);
 
   const discountPct =
     mrpNum > sellingNum && sellingNum > 0
@@ -733,12 +804,11 @@ export default function AdminProductFormPage() {
     };
   };
 
-  const handleSubmit = (e, statusOverride = null, skipStatusConfirm = false) => {
+  const handleSubmit = async (e, statusOverride = null, skipStatusConfirm = false) => {
     if (e && e.preventDefault) e.preventDefault();
 
     const nextErrors = {};
     if (!form.title.trim()) nextErrors.title = 'Product title is required.';
-    if (isEditMode && !form.sku.trim()) nextErrors.sku = 'SKU code is required.';
     if (mrpNum <= 0) nextErrors.originalPrice = 'Enter a valid MRP.';
     if (sellingNum <= 0) {
       nextErrors.price = 'Enter a valid selling price.';
@@ -797,99 +867,115 @@ export default function AdminProductFormPage() {
       updateField('status', statusOverride);
     }
 
-    const resolvedSku = (
-      form.sku.trim() || generateNextSku(existingProducts, form.category)
-    ).toUpperCase();
-
-    const coverImg = form.imageUrl.trim() || form.galleryImages[0] || FALLBACK_IMAGE;
-    const cleanedGallery = Array.from(
-      new Set([coverImg, ...form.galleryImages].filter(Boolean))
-    ).slice(0, MAX_MEDIA_IMAGES);
     const cleanedFaqs = form.faqs
       .filter((f) => f.q.trim() && f.a.trim())
       .slice(0, MAX_FAQS)
-      .map((f) => ({ q: f.q.trim(), a: f.a.trim() }));
+      .map((f) => ({ question: f.q.trim(), answer: f.a.trim() }));
     const cleanedCare = form.careInstructions
       .filter((c) => c.title.trim() && c.description.trim())
       .slice(0, MAX_CARE_POINTS)
-      .map((c) => ({ title: c.title.trim(), description: c.description.trim() }));
+      .map((c) => ({ heading: c.title.trim(), description: c.description.trim() }));
 
-    const nowText = new Date().toLocaleString('en-IN', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
+    const matchedCatalog = catalogs.find((c) => c.name === form.category);
+    const matchedSupplier = suppliers.find((s) => s.name === form.supplier);
+
+    const sizeMap = new Map();
+    form.variants.forEach((v) => {
+      if (!sizeMap.has(v.size)) sizeMap.set(v.size, []);
+      sizeMap.get(v.size).push({
+        color: v.color,
+        qty: Math.max(0, Number(v.qty) || 0),
+      });
     });
+    const sizesPayload = Array.from(sizeMap.entries()).map(([size, colors]) => ({
+      size,
+      colors,
+    }));
 
-    const newActivity = {
-      id: `prod-act-${Date.now()}`,
-      type: 'account',
-      title: isEditMode
-        ? 'Product Updated by Admin'
-        : finalStatus === 'Active'
-          ? 'Product Published to Storefront'
-          : 'Product Saved as Draft',
-      detail: `${form.title.trim()} (${resolvedSku}) • Status: ${finalStatus} • ${totalVariantStock} units across ${form.variants.length} variants.`,
-      timestamp: nowText,
-    };
-
-    const payload = {
-      id: existingProduct
-        ? existingProduct.id
-        : existingProducts.reduce((max, p) => Math.max(max, Number(p.id) || 0), 0) + 1,
+    const apiPayload = {
+      catalog: matchedCatalog?.id || null,
+      supplier: matchedSupplier?.id || null,
       title: form.title.trim(),
-      shortDescription: form.shortDescription.trim(),
-      sku: resolvedSku,
-      category: form.category,
-      supplier: form.supplier.trim() || 'CartFlow Atelier',
+      selling_price: sellingNum,
+      mrp: mrpNum > 0 ? mrpNum : sellingNum,
+      short_description: form.shortDescription.trim(),
       description: form.description.trim(),
-      price: sellingNum,
-      originalPrice: mrpNum > sellingNum ? mrpNum : undefined,
-      costPrice: costNum > 0 ? costNum : Math.round(sellingNum * 0.45),
-      stockCount: totalVariantStock,
-      reorderLevel: reorderNum,
+      tags: Array.isArray(form.tags) ? form.tags.join(', ') : '',
+      default_size: activeDefaultSize || activeSizes[0] || 'M',
       status: finalStatus,
-      inStock: finalStatus === 'Active' && totalVariantStock > 0,
-      imageUrl: coverImg,
-      galleryImages: cleanedGallery,
-      colorImages: {},
-      tags: form.tags,
-      sizes: activeSizes,
-      defaultSize: activeDefaultSize || activeSizes[0] || 'M',
-      colors: activeColors,
-      variants: form.variants,
-      specs: existingProduct?.specs,
-      careInstructions: cleanedCare,
+      sizes: sizesPayload,
+      care_instructions: cleanedCare,
       faqs: cleanedFaqs,
-      rating: existingProduct?.rating ?? 4.8,
-      reviewCount: existingProduct?.reviewCount ?? 0,
-      orderCount: existingProduct?.orderCount ?? 0,
-      activityLogs: [newActivity, ...(existingProduct?.activityLogs || [])],
     };
 
-    const nextList = isEditMode
-      ? existingProducts.map((p) => (p.id === payload.id ? payload : p))
-      : [payload, ...existingProducts];
+    setSaving(true);
+    try {
+      const res = isEditMode
+        ? await updateAdminProductApi(existingProduct.id, apiPayload)
+        : await createAdminProductApi(apiPayload);
+      const savedId = res?.data?.id || existingProduct?.id;
 
-    saveInventoryProducts(nextList);
-    if (isEditMode) {
-      setPersistedStatus(finalStatus);
-    }
-    addToast(
-      'success',
-      isEditMode
-        ? 'Product Updated'
-        : finalStatus === 'Active'
-          ? 'Product Published'
-          : 'Saved as Draft',
-      `${payload.title} (${finalStatus}) • ${totalVariantStock} unit(s) across ${form.variants.length} variants.`
-    );
+      if (savedId && pendingImageFiles.length > 0) {
+        for (let i = 0; i < pendingImageFiles.length; i += 1) {
+          const fd = new FormData();
+          fd.append('image', pendingImageFiles[i]);
+          if (i === 0 && !existingProduct?.imageUrl) {
+            fd.append('is_primary', 'true');
+          }
+          await uploadAdminProductImageApi(savedId, fd);
+        }
+        setPendingImageFiles([]);
+      }
 
-    if (!isEditMode) {
-      setTimeout(() => navigate('/admin/inventory'), 450);
+      if (isEditMode) {
+        setPersistedStatus(finalStatus);
+      }
+      addToast(
+        'success',
+        isEditMode
+          ? 'Product Updated'
+          : finalStatus === 'Active'
+            ? 'Product Published'
+            : 'Saved as Draft',
+        `${form.title.trim()} (${finalStatus}) • ${totalVariantStock} unit(s) across ${form.variants.length} variants.`
+      );
+
+      if (!isEditMode) {
+        setTimeout(() => navigate('/admin/inventory'), 450);
+      }
+    } catch (err) {
+      addToast('error', 'Save Failed', err.message || 'Could not save product.');
+    } finally {
+      setSaving(false);
     }
   };
+
+  if (isEditMode && loadingProduct) {
+    return (
+      <div className="cf-admin-content-inner">
+        <Card>
+          <Card.Body style={{ padding: '2rem', textAlign: 'center', color: 'var(--cf-text-muted)' }}>
+            Loading product details...
+          </Card.Body>
+        </Card>
+      </div>
+    );
+  }
+
+  if (isEditMode && !loadingProduct && !existingProduct) {
+    return (
+      <div className="cf-admin-content-inner">
+        <Card>
+          <Card.Header title="Product Not Found" subtitle={`No product matches ID #${id}.`} />
+          <Card.Body>
+            <Button variant="primary" onClick={() => navigate('/admin/inventory')}>
+              Back to Inventory
+            </Button>
+          </Card.Body>
+        </Card>
+      </div>
+    );
+  }
 
   return (
     <div className="cf-admin-content-inner">
@@ -950,6 +1036,7 @@ export default function AdminProductFormPage() {
                 variant="primary"
                 size="sm"
                 icon={Save}
+                loading={saving}
                 onClick={(e) => handleSubmit(e)}
               >
                 Update
@@ -962,6 +1049,7 @@ export default function AdminProductFormPage() {
                 variant="outline"
                 size="sm"
                 icon={Save}
+                loading={saving}
                 onClick={(e) => handleSubmit(e)}
               >
                 Save
@@ -971,6 +1059,7 @@ export default function AdminProductFormPage() {
                 variant="primary"
                 size="sm"
                 icon={CheckCircle2}
+                loading={saving}
                 onClick={(e) => handleSubmit(e, 'Active')}
               >
                 Publish

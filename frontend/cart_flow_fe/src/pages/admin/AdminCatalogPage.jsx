@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   FolderKanban,
@@ -20,10 +20,7 @@ import {
   Select,
   Table,
 } from '../../components/ui';
-import {
-  loadCatalogs,
-  loadInventoryProducts,
-} from '../../data/inventoryProducts';
+import { listAdminCatalogsApi } from '../../services/catalogApi';
 import './AdminConsole.css';
 
 const FALLBACK_CATALOG_IMG =
@@ -31,8 +28,8 @@ const FALLBACK_CATALOG_IMG =
 
 export default function AdminCatalogPage() {
   const navigate = useNavigate();
-  const [catalogs] = useState(loadCatalogs);
-  const [products] = useState(loadInventoryProducts);
+  const [catalogs, setCatalogs] = useState([]);
+  const [totalCatalogs, setTotalCatalogs] = useState(0);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
@@ -40,28 +37,36 @@ export default function AdminCatalogPage() {
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
-  const productStatsByCatalog = useMemo(() => {
-    const map = {};
-    products.forEach((p) => {
-      const key = String(p.category || '').toLowerCase();
-      if (!map[key]) map[key] = { total: 0, active: 0 };
-      map[key].total += 1;
-      if (p.status === 'Active') map[key].active += 1;
-    });
-    return map;
-  }, [products]);
+  useEffect(() => {
+    listAdminCatalogsApi({ page: currentPage, page_size: pageSize })
+      .then((catRes) => {
+        const catRows = Array.isArray(catRes?.data) ? catRes.data : [];
+        setCatalogs(
+          catRows.map((c) => ({
+            id: c.id,
+            name: c.name || '',
+            image: c.banner_image || '',
+            status: c.status || 'Active',
+            productCount: c.product_count ?? 0,
+            description: c.description || '',
+          }))
+        );
+        setTotalCatalogs(catRes?.meta?.count ?? catRows.length);
+      })
+      .catch(() => {});
+  }, [currentPage, pageSize]);
 
   const metrics = useMemo(() => {
-    const activeCount = catalogs.filter((c) => c.status !== 'Hidden').length;
-    const activeSkus = products.filter((p) => p.status === 'Active').length;
+    const activeCount = catalogs.filter((c) => c.status === 'Active').length;
+    const mappedProducts = catalogs.reduce((sum, c) => sum + (c.productCount || 0), 0);
     return {
-      total: catalogs.length,
+      total: totalCatalogs || catalogs.length,
       activeCount,
       hiddenCount: catalogs.length - activeCount,
-      mappedProducts: products.length,
-      activeSkus,
+      mappedProducts,
+      activeSkus: mappedProducts,
     };
-  }, [catalogs, products]);
+  }, [catalogs, totalCatalogs]);
 
   const hasActiveFilters =
     searchQuery.trim() !== '' || statusFilter !== 'all' || sortBy !== 'default';
@@ -75,8 +80,7 @@ export default function AdminCatalogPage() {
 
   const filteredCatalogs = useMemo(() => {
     const list = catalogs.filter((c) => {
-      if (statusFilter === 'Active' && c.status === 'Hidden') return false;
-      if (statusFilter === 'Hidden' && c.status !== 'Hidden') return false;
+      if (statusFilter !== 'all' && c.status !== statusFilter) return false;
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
         return (
@@ -88,22 +92,13 @@ export default function AdminCatalogPage() {
     });
 
     if (sortBy === 'products-desc') {
-      return [...list].sort(
-        (a, b) =>
-          (productStatsByCatalog[b.name.toLowerCase()]?.total || 0) -
-          (productStatsByCatalog[a.name.toLowerCase()]?.total || 0)
-      );
+      return [...list].sort((a, b) => (b.productCount || 0) - (a.productCount || 0));
     }
     if (sortBy === 'name-asc') {
       return [...list].sort((a, b) => a.name.localeCompare(b.name));
     }
     return list;
-  }, [catalogs, searchQuery, statusFilter, sortBy, productStatsByCatalog]);
-
-  const paginatedCatalogs = useMemo(() => {
-    const start = (currentPage - 1) * pageSize;
-    return filteredCatalogs.slice(start, start + pageSize);
-  }, [filteredCatalogs, currentPage, pageSize]);
+  }, [catalogs, searchQuery, statusFilter, sortBy]);
 
   const columns = [
     {
@@ -149,24 +144,24 @@ export default function AdminCatalogPage() {
     {
       key: 'productsCount',
       label: 'Products',
-      render: (_, row) => {
-        const stat = productStatsByCatalog[row.name.toLowerCase()] || { total: 0, active: 0 };
-        return (
-          <div className="cf-admin-inv-price-col">
-            <strong>{stat.total} SKU(s)</strong>
-            <span className="cf-admin-inv-reviews">{stat.active} active</span>
-          </div>
-        );
-      },
+      render: (_, row) => (
+        <div className="cf-admin-inv-price-col">
+          <strong>{row.productCount || 0} SKU(s)</strong>
+        </div>
+      ),
     },
     {
       key: 'status',
       label: 'Status',
-      render: (val) => (
-        <Badge dot variant={val === 'Hidden' ? 'neutral' : 'completed'}>
-          {val || 'Active'}
-        </Badge>
-      ),
+      render: (val) => {
+        const variant =
+          val === 'Active' ? 'completed' : val === 'Draft' ? 'warning' : 'neutral';
+        return (
+          <Badge dot variant={variant}>
+            {val || 'Active'}
+          </Badge>
+        );
+      },
     },
     {
       key: 'actions',
@@ -177,7 +172,7 @@ export default function AdminCatalogPage() {
           style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.4rem' }}
           onClick={(e) => e.stopPropagation()}
         >
-          {row.status !== 'Hidden' && (
+          {row.status === 'Active' && (
             <button
               type="button"
               className="cf-admin-icon-action-btn"
@@ -285,7 +280,8 @@ export default function AdminCatalogPage() {
               options={[
                 { value: 'all', label: 'All Statuses' },
                 { value: 'Active', label: 'Active' },
-                { value: 'Hidden', label: 'Hidden' },
+                { value: 'Draft', label: 'Draft' },
+                { value: 'Archived', label: 'Archived' },
               ]}
             />
             <Select
@@ -307,14 +303,14 @@ export default function AdminCatalogPage() {
           <Table
             className="is-embedded"
             columns={columns}
-            data={paginatedCatalogs}
+            data={filteredCatalogs}
             keyField="id"
             onRowClick={(row) => navigate(`/admin/catalog/${row.id}`)}
             emptyMessage="No catalogs match your current filters."
             pagination={{
               currentPage,
               pageSize,
-              totalItems: filteredCatalogs.length,
+              totalItems: totalCatalogs,
               onPageChange: setCurrentPage,
               onPageSizeChange: (nextSize) => {
                 setPageSize(nextSize);

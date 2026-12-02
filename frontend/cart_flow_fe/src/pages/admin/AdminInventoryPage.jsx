@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Boxes,
@@ -21,20 +21,22 @@ import {
   Table,
 } from '../../components/ui';
 import {
-  loadCatalogs,
-  loadInventoryProducts,
   getStockStatus,
   getTotalVariantStock,
   getProductStatusMeta,
   getColorLabel,
   PRODUCT_STATUSES,
 } from '../../data/inventoryProducts';
+import { listAdminProductsApi } from '../../services/catalogApi';
 import './AdminConsole.css';
+
+const FALLBACK_PRODUCT_IMG =
+  'https://images.unsplash.com/photo-1507679799987-c73779587ccf?auto=format&fit=crop&w=400&q=80';
 
 export default function AdminInventoryPage() {
   const navigate = useNavigate();
-  const [products] = useState(loadInventoryProducts);
-  const catalogs = useMemo(() => loadCatalogs(), []);
+  const [products, setProducts] = useState([]);
+  const [totalProducts, setTotalProducts] = useState(0);
 
   // Filters
   const [searchQuery, setSearchQuery] = useState('');
@@ -44,6 +46,54 @@ export default function AdminInventoryPage() {
   const [sortBy, setSortBy] = useState('newest');
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+
+  const catalogs = useMemo(() => {
+    const map = new Map();
+    products.forEach((p) => {
+      if (p.catalogId && p.category && !map.has(p.catalogId)) {
+        map.set(p.catalogId, { id: p.catalogId, name: p.category });
+      }
+    });
+    return Array.from(map.values());
+  }, [products]);
+
+  useEffect(() => {
+    const params = {
+      page: currentPage,
+      page_size: pageSize,
+    };
+    if (statusFilter !== 'all') params.status = statusFilter;
+    if (searchQuery.trim()) params.search = searchQuery.trim();
+    if (categoryFilter !== 'all') params.catalog = categoryFilter;
+
+    listAdminProductsApi(params)
+      .then((prodRes) => {
+        const prodRows = Array.isArray(prodRes?.data) ? prodRes.data : [];
+        setProducts(
+          prodRows.map((p) => ({
+            id: p.id,
+            sku: `CF-PRD-${String(p.id).padStart(3, '0')}`,
+            title: p.title || '',
+            catalogId: p.catalog,
+            category: p.catalog_name || 'Uncategorized',
+            supplier: p.supplier_name || '',
+            price: Number(p.selling_price || 0),
+            originalPrice: Number(p.mrp || 0),
+            stockCount: p.total_stock ?? 0,
+            status: p.status || 'Active',
+            tags: p.tags || '',
+            imageUrl: p.primary_image || FALLBACK_PRODUCT_IMG,
+            sizes: [],
+            colors: [],
+            orderCount: 0,
+            rating: 0,
+            reviewCount: 0,
+          }))
+        );
+        setTotalProducts(prodRes?.meta?.count ?? prodRows.length);
+      })
+      .catch(() => {});
+  }, [currentPage, pageSize, statusFilter, categoryFilter, searchQuery]);
 
   const metrics = useMemo(() => {
     const activeCount = products.filter((p) => p.status === 'Active').length;
@@ -83,7 +133,7 @@ export default function AdminInventoryPage() {
   const filteredProducts = useMemo(() => {
     const list = products.filter((p) => {
       if (statusFilter !== 'all' && p.status !== statusFilter) return false;
-      if (categoryFilter !== 'all' && p.category !== categoryFilter) return false;
+      if (categoryFilter !== 'all' && String(p.catalogId) !== String(categoryFilter)) return false;
 
       const stockKey = getStockStatus(p).key;
       if (stockFilter !== 'all' && stockKey !== stockFilter) return false;
@@ -109,11 +159,6 @@ export default function AdminInventoryPage() {
       return Number(b.id) - Number(a.id);
     });
   }, [products, searchQuery, statusFilter, categoryFilter, stockFilter, sortBy]);
-
-  const paginatedProducts = useMemo(() => {
-    const start = (currentPage - 1) * pageSize;
-    return filteredProducts.slice(start, start + pageSize);
-  }, [filteredProducts, currentPage, pageSize]);
 
   const columns = [
     {
@@ -332,7 +377,7 @@ export default function AdminInventoryPage() {
               }}
               options={[
                 { value: 'all', label: 'All Catalogs' },
-                ...catalogs.map((c) => ({ value: c.name, label: c.name })),
+                ...catalogs.map((c) => ({ value: String(c.id), label: c.name })),
               ]}
             />
             <Select
@@ -367,14 +412,14 @@ export default function AdminInventoryPage() {
           <Table
             className="is-embedded"
             columns={columns}
-            data={paginatedProducts}
+            data={filteredProducts}
             keyField="id"
             onRowClick={(row) => navigate(`/admin/inventory/${row.id}`)}
             emptyMessage="No products match your filters."
             pagination={{
               currentPage,
               pageSize,
-              totalItems: filteredProducts.length,
+              totalItems: totalProducts,
               pageSizeOptions: [10, 20, 50, 100],
               onPageChange: setCurrentPage,
               onPageSizeChange: (newSize) => {
