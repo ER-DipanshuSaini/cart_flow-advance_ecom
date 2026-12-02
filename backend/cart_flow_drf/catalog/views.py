@@ -3,12 +3,12 @@ from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import AllowAny
 
-from accounts.models import User
-from accounts.permissions import IsActiveCustomer, require_admin_roles
+from accounts.permissions import IsActiveAdminUser, IsActiveCustomer
 from config.responses import api_success
 
 from .models import Catalog, Product, ProductVariant, Supplier, WishlistItem
 from .serializers import (
+    AdminCatalogDetailSerializer,
     AdminInventoryVariantSerializer,
     AdminProductWriteSerializer,
     CatalogSerializer,
@@ -19,7 +19,7 @@ from .serializers import (
     WishlistItemSerializer,
 )
 
-IsCatalogAdmin = require_admin_roles(User.AdminRole.CATALOG_MANAGER)
+IsCatalogAdmin = IsActiveAdminUser
 
 
 class StorefrontCatalogViewSet(viewsets.ReadOnlyModelViewSet):
@@ -100,8 +100,17 @@ class AdminSupplierViewSet(viewsets.ModelViewSet):
 
 class AdminCatalogViewSet(viewsets.ModelViewSet):
     permission_classes = [IsCatalogAdmin]
-    serializer_class = CatalogSerializer
-    queryset = Catalog.objects.all()
+    queryset = Catalog.objects.prefetch_related(
+        "products__catalog",
+        "products__supplier",
+        "products__images",
+        "products__sizes__colors",
+    ).all()
+
+    def get_serializer_class(self):
+        if self.action == "retrieve":
+            return AdminCatalogDetailSerializer
+        return CatalogSerializer
 
 
 class AdminProductViewSet(viewsets.ModelViewSet):

@@ -29,10 +29,10 @@ class CatalogSerializer(serializers.ModelSerializer):
         fields = [
             "id",
             "name",
+            "description",
             "banner_image",
             "status",
             "product_count",
-            "created_at",
             "updated_at",
         ]
         read_only_fields = ["id", "created_at", "updated_at"]
@@ -137,6 +137,13 @@ class ProductDetailSerializer(ProductListSerializer):
             "images",
             "updated_at",
         ]
+
+
+class AdminCatalogDetailSerializer(CatalogSerializer):
+    products = ProductListSerializer(many=True, read_only=True)
+
+    class Meta(CatalogSerializer.Meta):
+        fields = CatalogSerializer.Meta.fields + ["products"]
 
 
 def _replace_nested_rows(model_cls, product, rows):

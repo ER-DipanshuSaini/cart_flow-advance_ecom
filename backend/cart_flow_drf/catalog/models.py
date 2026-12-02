@@ -26,6 +26,7 @@ class Catalog(models.Model):
         ARCHIVED = "Archived", "Archived"
 
     name = models.CharField(max_length=120)
+    description = models.TextField(blank=True, default="")
     banner_image = models.ImageField(upload_to="catalogs/", blank=True, null=True)
     status = models.CharField(
         max_length=20, choices=Status.choices, default=Status.ACTIVE, db_index=True
