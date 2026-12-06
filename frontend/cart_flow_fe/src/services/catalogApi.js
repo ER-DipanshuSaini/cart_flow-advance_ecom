@@ -9,6 +9,13 @@ function buildQuery(params = {}) {
 }
 
 // --- Admin Suppliers ---
+export function listAdminSupplierOptionsApi() {
+  return apiRequest('/admin/suppliers/options/', {
+    method: 'GET',
+    authScope: 'admin',
+  });
+}
+
 export function listAdminSuppliersApi(params = {}) {
   return apiRequest(`/admin/suppliers/${buildQuery(params)}`, {
     method: 'GET',
@@ -40,6 +47,13 @@ export function deleteAdminSupplierApi(id) {
 }
 
 // --- Admin Catalogs ---
+export function listAdminCatalogOptionsApi() {
+  return apiRequest('/admin/catalogs/options/', {
+    method: 'GET',
+    authScope: 'admin',
+  });
+}
+
 export function listAdminCatalogsApi(params = {}) {
   return apiRequest(`/admin/catalogs/${buildQuery(params)}`, {
     method: 'GET',

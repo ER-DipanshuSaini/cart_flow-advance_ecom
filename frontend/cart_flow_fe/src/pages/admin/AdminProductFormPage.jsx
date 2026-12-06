@@ -56,8 +56,8 @@ import {
   createAdminProductApi,
   createAdminSupplierApi,
   getAdminProductApi,
-  listAdminCatalogsApi,
-  listAdminSuppliersApi,
+  listAdminCatalogOptionsApi,
+  listAdminSupplierOptionsApi,
   updateAdminProductApi,
   uploadAdminProductImageApi,
 } from '../../services/catalogApi';
@@ -121,7 +121,10 @@ function mapApiProductDetail(apiProd) {
     imageUrl: apiProd.primary_image || galleryImages[0] || '',
     galleryImages,
     tags: parsedTags,
-    defaultSize: apiProd.default_size || apiProd.sizes?.[0]?.size || 'S',
+    defaultSize:
+      (apiProd.sizes || []).find((s) => s.is_default)?.size ||
+      apiProd.sizes?.[0]?.size ||
+      'S',
     sizes: (apiProd.sizes || []).map((s) => s.size),
     variants,
     careInstructions: (apiProd.care_instructions || []).map((ci) => ({
@@ -248,6 +251,7 @@ export default function AdminProductFormPage() {
   const [supplierModalOpen, setSupplierModalOpen] = useState(false);
   const [supplierForm, setSupplierForm] = useState({ name: '', contact: '', address: '' });
   const [supplierErrors, setSupplierErrors] = useState({});
+  const [savingSupplier, setSavingSupplier] = useState(false);
 
   // Persisted status lock (cannot revert back to Draft once active/non-draft) & confirmation modal
   const [persistedStatus, setPersistedStatus] = useState('Draft');
@@ -258,8 +262,8 @@ export default function AdminProductFormPage() {
     let cancelled = false;
     if (isEditMode) setLoadingProduct(true);
     Promise.all([
-      listAdminCatalogsApi({ page_size: 10 }),
-      listAdminSuppliersApi({ page_size: 10 }),
+      listAdminCatalogOptionsApi(),
+      listAdminSupplierOptionsApi(),
       isEditMode ? getAdminProductApi(id) : Promise.resolve(null),
     ])
       .then(([catRes, supRes, prodRes]) => {
@@ -654,11 +658,15 @@ export default function AdminProductFormPage() {
     setForm((prev) => ({ ...prev, tags: prev.tags.filter((t) => t !== tag) }));
   };
 
+  const openAddSupplierModal = () => {
+    setSupplierForm({ name: '', contact: '', address: '' });
+    setSupplierErrors({});
+    setSupplierModalOpen(true);
+  };
+
   const handleSupplierSelectChange = (val) => {
     if (val === '__add_new__') {
-      setSupplierForm({ name: '', contact: '', address: '' });
-      setSupplierErrors({});
-      setSupplierModalOpen(true);
+      openAddSupplierModal();
       return;
     }
     updateField('supplier', val);
@@ -686,6 +694,7 @@ export default function AdminProductFormPage() {
       return;
     }
 
+    setSavingSupplier(true);
     createAdminSupplierApi({
       name: cleanName,
       contact: supplierForm.contact.trim(),
@@ -702,11 +711,15 @@ export default function AdminProductFormPage() {
       })
       .catch((err) => {
         addToast('error', 'Save Failed', err.message || 'Could not add supplier.');
+      })
+      .finally(() => {
+        setSavingSupplier(false);
       });
   };
 
   const sellingNum = Math.max(0, Number(form.price) || 0);
   const mrpNum = Math.max(0, Number(form.originalPrice) || 0);
+  const reorderNum = Math.max(0, Number(form.reorderLevel) || 0);
 
   const discountPct =
     mrpNum > sellingNum && sellingNum > 0
@@ -887,8 +900,10 @@ export default function AdminProductFormPage() {
         qty: Math.max(0, Number(v.qty) || 0),
       });
     });
+    const resolvedDefaultSize = activeDefaultSize || activeSizes[0] || '';
     const sizesPayload = Array.from(sizeMap.entries()).map(([size, colors]) => ({
       size,
+      is_default: size === resolvedDefaultSize,
       colors,
     }));
 
@@ -901,7 +916,6 @@ export default function AdminProductFormPage() {
       short_description: form.shortDescription.trim(),
       description: form.description.trim(),
       tags: Array.isArray(form.tags) ? form.tags.join(', ') : '',
-      default_size: activeDefaultSize || activeSizes[0] || 'M',
       status: finalStatus,
       sizes: sizesPayload,
       care_instructions: cleanedCare,
@@ -1799,28 +1813,57 @@ export default function AdminProductFormPage() {
                   label="Catalog"
                   value={form.category}
                   onChange={(e) => updateField('category', e.target.value)}
-                  options={Array.from(
-                    new Set([
-                      ...catalogs.map((c) => c.name),
-                      ...(form.category ? [form.category] : []),
-                    ])
-                  ).map((catName) => ({ value: catName, label: catName }))}
-                />
-
-                <Select
-                  label="Supplier"
-                  value={form.supplier}
-                  onChange={(e) => handleSupplierSelectChange(e.target.value)}
                   options={[
+                    ...(catalogs.length === 0 && !form.category
+                      ? [{ value: '', label: 'Select catalog...' }]
+                      : []),
                     ...Array.from(
                       new Set([
-                        ...suppliers.map((s) => s.name),
-                        ...(form.supplier ? [form.supplier] : []),
+                        ...catalogs.map((c) => c.name),
+                        ...(form.category ? [form.category] : []),
                       ])
-                    ).map((supName) => ({ value: supName, label: supName })),
-                    { value: '__add_new__', label: '+ Add a new supplier' },
+                    ).map((catName) => ({ value: catName, label: catName })),
                   ]}
                 />
+
+                <div>
+                  <div className="cf-shopify-tag-header-row" style={{ marginBottom: '0.35rem' }}>
+                    <label htmlFor="product-supplier-select" className="cf-ui-label" style={{ margin: 0 }}>
+                      Supplier
+                    </label>
+                    <button
+                      type="button"
+                      className="cf-shopify-link-btn"
+                      style={{
+                        background: 'none',
+                        border: 'none',
+                        padding: 0,
+                        fontSize: '0.78rem',
+                        fontWeight: 600,
+                        color: 'var(--cf-accent-primary)',
+                        cursor: 'pointer',
+                      }}
+                      onClick={openAddSupplierModal}
+                    >
+                      + Add New
+                    </button>
+                  </div>
+                  <Select
+                    id="product-supplier-select"
+                    value={form.supplier}
+                    onChange={(e) => handleSupplierSelectChange(e.target.value)}
+                    options={[
+                      { value: '', label: 'Select supplier...' },
+                      ...Array.from(
+                        new Set([
+                          ...suppliers.map((s) => s.name),
+                          ...(form.supplier ? [form.supplier] : []),
+                        ])
+                      ).map((supName) => ({ value: supName, label: supName })),
+                      { value: '__add_new__', label: '+ Add a new supplier' },
+                    ]}
+                  />
+                </div>
 
                 <div className="cf-ui-form-group">
                   <div className="cf-shopify-tag-header-row">
@@ -2010,10 +2053,10 @@ export default function AdminProductFormPage() {
             error={supplierErrors.address}
           />
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.65rem', marginTop: '0.25rem' }}>
-            <Button type="button" variant="outline" onClick={() => setSupplierModalOpen(false)}>
+            <Button type="button" variant="outline" onClick={() => setSupplierModalOpen(false)} disabled={savingSupplier}>
               Cancel
             </Button>
-            <Button type="submit" variant="primary">
+            <Button type="submit" variant="primary" loading={savingSupplier}>
               Save Supplier
             </Button>
           </div>

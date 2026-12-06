@@ -11,11 +11,15 @@ import {
 
 const AuthContext = createContext(null);
 const inFlightMe = { customer: null, admin: null };
+const lastMeAt = { customer: 0, admin: 0 };
 
 function fetchMeOnce(scope) {
-  if (!inFlightMe[scope]) {
-    inFlightMe[scope] = fetchMeApi(scope).finally(() => {
+  const now = Date.now();
+  if (!inFlightMe[scope] || now - lastMeAt[scope] > 2000) {
+    lastMeAt[scope] = now;
+    inFlightMe[scope] = fetchMeApi(scope).catch((err) => {
       inFlightMe[scope] = null;
+      throw err;
     });
   }
   return inFlightMe[scope];
@@ -47,24 +51,24 @@ function normalizeUser(apiUser) {
     titleRole: apiUser.admin_role || '',
     joined: apiUser.created_at
       ? new Date(apiUser.created_at).toLocaleDateString('en-IN', {
-          month: 'long',
-          year: 'numeric',
-        })
+        month: 'long',
+        year: 'numeric',
+      })
       : '',
     defaultAddress: apiUser.default_address
       ? {
-          id: apiUser.default_address.id,
-          label: apiUser.default_address.label || 'Home',
-          name: apiUser.default_address.full_name || '',
-          phone: apiUser.default_address.phone || '',
-          address: apiUser.default_address.line1 || '',
-          landmark: apiUser.default_address.line2 || '',
-          city: apiUser.default_address.city || '',
-          state: apiUser.default_address.state || '',
-          postalCode: apiUser.default_address.pincode || '',
-          country: apiUser.default_address.country || 'India',
-          isDefault: Boolean(apiUser.default_address.is_default),
-        }
+        id: apiUser.default_address.id,
+        label: apiUser.default_address.label || 'Home',
+        name: apiUser.default_address.full_name || '',
+        phone: apiUser.default_address.phone || '',
+        address: apiUser.default_address.line1 || '',
+        landmark: apiUser.default_address.line2 || '',
+        city: apiUser.default_address.city || '',
+        state: apiUser.default_address.state || '',
+        postalCode: apiUser.default_address.pincode || '',
+        country: apiUser.default_address.country || 'India',
+        isDefault: Boolean(apiUser.default_address.is_default),
+      }
       : null,
   };
 }
@@ -90,16 +94,20 @@ export function AuthProvider({ children }) {
     }
   });
 
+  const isAdminPath =
+    typeof window !== 'undefined' && window.location.pathname.startsWith('/admin');
   const [adminRole, setAdminRole] = useState(() => adminUser?.role || 'super-admin');
   const [authLoading, setAuthLoading] = useState(() =>
-    Boolean(getStoredTokens('customer')?.access || getStoredTokens('admin')?.access)
+    Boolean(
+      isAdminPath ? getStoredTokens('admin')?.access : getStoredTokens('customer')?.access
+    )
   );
 
   useEffect(() => {
     let cancelled = false;
     const tasks = [];
 
-    if (getStoredTokens('customer')?.access) {
+    if (!isAdminPath && getStoredTokens('customer')?.access) {
       tasks.push(
         fetchMeOnce('customer')
           .then((res) => {
@@ -119,7 +127,7 @@ export function AuthProvider({ children }) {
       );
     }
 
-    if (getStoredTokens('admin')?.access) {
+    if (isAdminPath && getStoredTokens('admin')?.access) {
       tasks.push(
         fetchMeOnce('admin')
           .then((res) => {
@@ -221,13 +229,13 @@ export function AuthProvider({ children }) {
       updates instanceof FormData
         ? updates
         : {
-            ...(updates.firstName !== undefined ? { first_name: updates.firstName } : {}),
-            ...(updates.lastName !== undefined ? { last_name: updates.lastName } : {}),
-            ...(updates.phone !== undefined ? { phone: updates.phone } : {}),
-            ...(updates.profilePic === '' || updates.profilePic === null
-              ? { profile_pic: null }
-              : {}),
-          };
+          ...(updates.firstName !== undefined ? { first_name: updates.firstName } : {}),
+          ...(updates.lastName !== undefined ? { last_name: updates.lastName } : {}),
+          ...(updates.phone !== undefined ? { phone: updates.phone } : {}),
+          ...(updates.profilePic === '' || updates.profilePic === null
+            ? { profile_pic: null }
+            : {}),
+        };
     const res = await updateMeApi(payload, 'customer');
     const normalized = normalizeUser(res.data);
     setCustomer(normalized);
