@@ -1,3 +1,7 @@
+from html import escape
+from html.parser import HTMLParser
+import re
+
 from django.db import transaction
 from rest_framework import serializers
 
@@ -168,10 +172,82 @@ def _replace_product_sizes(product, sizes_data):
         )
 
 
+ALLOWED_RICH_TAGS = {
+    "p", "br", "b", "strong", "i", "em", "u", "s", "strike",
+    "ul", "ol", "li", "h1", "h2", "h3", "h4", "blockquote", "a", "div", "span",
+}
+STRIPPED_WITH_CONTENT_TAGS = {"script", "style", "iframe", "object", "embed", "svg", "noscript"}
+
+
+class _SafeHTMLSanitizer(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=False)
+        self.parts = []
+        self._skip_depth = 0
+
+    def handle_starttag(self, tag, attrs):
+        t = tag.lower()
+        if t in STRIPPED_WITH_CONTENT_TAGS:
+            self._skip_depth += 1
+            return
+        if self._skip_depth > 0 or t not in ALLOWED_RICH_TAGS:
+            return
+        if t == "a":
+            safe_href = next(
+                (v for k, v in attrs if k.lower() == "href" and re.match(r"^https?://", v.strip(), re.I)),
+                None,
+            )
+            if safe_href:
+                self.parts.append(f'<a href="{escape(safe_href, quote=True)}" rel="noopener noreferrer">')
+                return
+        self.parts.append(f"<{t}>")
+
+    def handle_startendtag(self, tag, attrs):
+        t = tag.lower()
+        if self._skip_depth > 0 or t not in ALLOWED_RICH_TAGS:
+            return
+        if t == "br":
+            self.parts.append("<br />")
+
+    def handle_endtag(self, tag):
+        t = tag.lower()
+        if t in STRIPPED_WITH_CONTENT_TAGS:
+            if self._skip_depth > 0:
+                self._skip_depth -= 1
+            return
+        if self._skip_depth > 0 or t not in ALLOWED_RICH_TAGS or t == "br":
+            return
+        self.parts.append(f"</{t}>")
+
+    def handle_data(self, data):
+        if self._skip_depth == 0:
+            self.parts.append(escape(data, quote=False))
+
+    def handle_entityref(self, name):
+        if self._skip_depth == 0:
+            self.parts.append(f"&{name};")
+
+    def handle_charref(self, name):
+        if self._skip_depth == 0:
+            self.parts.append(f"&#{name};")
+
+
+def sanitize_rich_html(raw: str) -> str:
+    if not raw:
+        return ""
+    parser = _SafeHTMLSanitizer()
+    parser.feed(str(raw))
+    parser.close()
+    return "".join(parser.parts).strip()
+
+
 class AdminProductWriteSerializer(serializers.ModelSerializer):
     sizes = ProductSizeSerializer(many=True, required=False)
     care_instructions = ProductCareInstructionSerializer(many=True, required=False)
     faqs = ProductFAQSerializer(many=True, required=False)
+
+    def validate_description(self, value):
+        return sanitize_rich_html(value)
 
     class Meta:
         model = Product

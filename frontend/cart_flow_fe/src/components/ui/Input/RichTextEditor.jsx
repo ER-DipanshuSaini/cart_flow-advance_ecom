@@ -37,16 +37,18 @@ export function sanitizeRichHtml(raw = '') {
   if (typeof DOMParser === 'undefined') return input;
 
   const doc = new DOMParser().parseFromString(input, 'text/html');
-  const blocked = doc.querySelectorAll('script, style, iframe, object, embed, link, meta');
+  const blocked = doc.querySelectorAll(
+    'script, style, iframe, object, embed, link, meta, svg, form, input, button, textarea'
+  );
   blocked.forEach((el) => el.remove());
 
   doc.body.querySelectorAll('*').forEach((el) => {
     Array.from(el.attributes).forEach((attr) => {
       const name = attr.name.toLowerCase();
-      if (name.startsWith('on') || name === 'style') {
+      if (name.startsWith('on') || name === 'style' || name === 'srcdoc') {
         el.removeAttribute(attr.name);
       }
-      if (name === 'href' && /^\s*javascript:/i.test(attr.value)) {
+      if ((name === 'href' || name === 'src') && /^\s*(javascript|vbscript|data):/i.test(attr.value)) {
         el.removeAttribute(attr.name);
       }
     });
