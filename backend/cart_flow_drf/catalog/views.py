@@ -97,6 +97,11 @@ class AdminSupplierViewSet(viewsets.ModelViewSet):
     serializer_class = SupplierSerializer
     queryset = Supplier.objects.all()
 
+    @action(detail=False, methods=["get"], pagination_class=None)
+    def options(self, request):
+        rows = list(Supplier.objects.order_by("name").values("id", "name"))
+        return api_success(data=rows)
+
 
 class AdminCatalogViewSet(viewsets.ModelViewSet):
     permission_classes = [IsCatalogAdmin]
@@ -111,6 +116,11 @@ class AdminCatalogViewSet(viewsets.ModelViewSet):
         if self.action == "retrieve":
             return AdminCatalogDetailSerializer
         return CatalogSerializer
+
+    @action(detail=False, methods=["get"], pagination_class=None)
+    def options(self, request):
+        rows = list(Catalog.objects.order_by("name").values("id", "name"))
+        return api_success(data=rows)
 
 
 class AdminProductViewSet(viewsets.ModelViewSet):

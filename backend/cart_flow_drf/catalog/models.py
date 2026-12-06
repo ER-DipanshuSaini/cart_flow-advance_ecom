@@ -70,7 +70,6 @@ class Product(models.Model):
     short_description = models.CharField(max_length=300, blank=True)
     description = models.TextField(blank=True)
     tags = models.JSONField(default=list, blank=True)
-    default_size = models.CharField(max_length=32, blank=True)
     status = models.CharField(
         max_length=20, choices=Status.choices, default=Status.DRAFT, db_index=True
     )
@@ -113,6 +112,7 @@ class ProductSize(models.Model):
 
     product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name="sizes")
     size = models.CharField(max_length=32)
+    is_default = models.BooleanField(default=False)
 
     class Meta:
         constraints = [

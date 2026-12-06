@@ -72,7 +72,7 @@ class ProductSizeSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = ProductSize
-        fields = ["id", "size", "colors"]
+        fields = ["id", "size", "is_default", "colors"]
 
 
 class ProductImageSerializer(serializers.ModelSerializer):
@@ -130,7 +130,6 @@ class ProductDetailSerializer(ProductListSerializer):
         fields = ProductListSerializer.Meta.fields + [
             "short_description",
             "description",
-            "default_size",
             "care_instructions",
             "faqs",
             "sizes",
@@ -153,9 +152,17 @@ def _replace_nested_rows(model_cls, product, rows):
 
 def _replace_product_sizes(product, sizes_data):
     ProductSize.objects.filter(product=product).delete()
-    for size_entry in sizes_data:
+    has_explicit_default = any(bool(entry.get("is_default")) for entry in sizes_data)
+    default_assigned = False
+    for idx, size_entry in enumerate(sizes_data):
         colors_data = size_entry.get("colors", [])
-        ps = ProductSize.objects.create(product=product, size=size_entry["size"])
+        want_default = bool(size_entry.get("is_default", False)) if has_explicit_default else idx == 0
+        is_default = want_default and not default_assigned
+        if is_default:
+            default_assigned = True
+        ps = ProductSize.objects.create(
+            product=product, size=size_entry["size"], is_default=is_default
+        )
         ProductVariant.objects.bulk_create(
             [ProductVariant(product_size=ps, **c) for c in colors_data]
         )
@@ -178,7 +185,6 @@ class AdminProductWriteSerializer(serializers.ModelSerializer):
             "short_description",
             "description",
             "tags",
-            "default_size",
             "status",
             "sizes",
             "care_instructions",
