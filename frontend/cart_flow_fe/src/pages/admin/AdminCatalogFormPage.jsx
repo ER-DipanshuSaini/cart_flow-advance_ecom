@@ -424,12 +424,26 @@ export default function AdminCatalogFormPage() {
             )
           );
         }
-        addToast('success', 'Catalog Updated', `${cleanName} updated cleanly.`);
-        setTimeout(() => navigate('/admin/catalog'), 550);
+        navigate('/admin/catalog', {
+          state: {
+            toast: {
+              type: 'success',
+              title: 'Catalog Updated',
+              message: `${cleanName} updated cleanly.`,
+            },
+          },
+        });
       } else {
         await createAdminCatalogApi(payload);
-        addToast('success', 'Catalog Created', `${cleanName} added to your store catalogs.`);
-        setTimeout(() => navigate('/admin/catalog'), 550);
+        navigate('/admin/catalog', {
+          state: {
+            toast: {
+              type: 'success',
+              title: finalStatus === 'Draft' ? 'Saved as Draft' : 'Catalog Created',
+              message: `${cleanName} added to your store catalogs.`,
+            },
+          },
+        });
       }
     } catch (err) {
       addToast('error', 'Save Failed', err.message || 'Could not save catalog.');

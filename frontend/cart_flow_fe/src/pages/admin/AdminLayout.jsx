@@ -17,7 +17,8 @@ import {
   PanelLeftOpen,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { ThemeToggle, Button } from '../../components/ui';
+import { ThemeToggle, Button, ToastContainer } from '../../components/ui';
+import { useToasts } from '../../hooks/useToasts';
 import { getCurrentAdminUser } from '../../data/adminUsers';
 import { loadAdminOrders } from '../../data/adminOrders';
 import { loadAdminCustomers } from '../../data/adminCustomers';
@@ -27,6 +28,14 @@ export default function AdminLayout() {
   const { logoutAdmin } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+  const { toasts, addToast, removeToast } = useToasts(5000);
+
+  useEffect(() => {
+    const incomingToast = location.state?.toast;
+    if (!incomingToast) return;
+    addToast(incomingToast.type || 'success', incomingToast.title, incomingToast.message);
+    navigate(`${location.pathname}${location.search}`, { replace: true, state: {} });
+  }, [location.state, location.pathname, location.search, addToast, navigate]);
 
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [currentAdmin, setCurrentAdmin] = useState(getCurrentAdminUser);
@@ -382,6 +391,7 @@ export default function AdminLayout() {
           <Outlet />
         </div>
       </div>
+      <ToastContainer toasts={toasts} onClose={removeToast} />
     </div>
   );
 }

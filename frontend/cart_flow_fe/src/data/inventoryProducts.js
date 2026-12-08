@@ -116,6 +116,8 @@ export const PRESET_COLORS = [
   { name: 'Espresso', hex: '#443831' },
 ];
 
+export const NO_COLOR_VALUE = 'no-color';
+
 const HEX_NAME_MAP = new Map(
   PRESET_COLORS.map((c) => [c.hex.toLowerCase(), c.name])
 );
@@ -123,11 +125,13 @@ const HEX_NAME_MAP = new Map(
 export function normalizeColorHex(color) {
   if (!color) return '#0f172a';
   if (typeof color === 'object') return String(color.hex || '#0f172a').toLowerCase();
-  return String(color).toLowerCase();
+  const str = String(color).toLowerCase();
+  return str === NO_COLOR_VALUE ? NO_COLOR_VALUE : str;
 }
 
 export function getColorLabel(hex) {
   const normalized = normalizeColorHex(hex);
+  if (normalized === NO_COLOR_VALUE) return 'No Color';
   return HEX_NAME_MAP.get(normalized) || normalized.toUpperCase();
 }
 

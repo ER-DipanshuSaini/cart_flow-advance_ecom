@@ -39,6 +39,7 @@ import {
   DEFAULT_CARE_POINTS,
   DEFAULT_PRODUCT_FAQS,
   MAX_PRODUCT_TAGS_CHARS,
+  NO_COLOR_VALUE,
   PRESET_COLORS,
   PRESET_SIZES,
   PRODUCT_STATUSES,
@@ -301,7 +302,7 @@ export default function AdminProductFormPage() {
   );
 
   const presetHexSet = useMemo(
-    () => new Set(PRESET_COLORS.map((c) => normalizeColorHex(c.hex))),
+    () => new Set([NO_COLOR_VALUE, ...PRESET_COLORS.map((c) => normalizeColorHex(c.hex))]),
     []
   );
 
@@ -944,19 +945,19 @@ export default function AdminProductFormPage() {
       if (isEditMode) {
         setPersistedStatus(finalStatus);
       }
-      addToast(
-        'success',
-        isEditMode
-          ? 'Product Updated'
-          : finalStatus === 'Active'
-            ? 'Product Published'
-            : 'Saved as Draft',
-        `${form.title.trim()} (${finalStatus}) • ${totalVariantStock} unit(s) across ${form.variants.length} variants.`
-      );
-
-      if (!isEditMode) {
-        setTimeout(() => navigate('/admin/inventory'), 450);
-      }
+      navigate('/admin/inventory', {
+        state: {
+          toast: {
+            type: 'success',
+            title: isEditMode
+              ? 'Product Updated'
+              : finalStatus === 'Active'
+                ? 'Product Published'
+                : 'Saved as Draft',
+            message: `${form.title.trim()} (${finalStatus}) • ${totalVariantStock} unit(s) across ${form.variants.length} variants.`,
+          },
+        },
+      });
     } catch (err) {
       addToast('error', 'Save Failed', err.message || 'Could not save product.');
     } finally {
@@ -1382,14 +1383,23 @@ export default function AdminProductFormPage() {
                                 <div className="cf-admin-variant-color-cell">
                                   <span
                                     className="cf-admin-color-chip-block"
-                                    style={{ backgroundColor: variant.color }}
+                                    style={
+                                      variant.color === NO_COLOR_VALUE
+                                        ? {
+                                            background:
+                                              'repeating-linear-gradient(-45deg, var(--cf-bg-elevated), var(--cf-bg-elevated) 4px, var(--cf-border-subtle) 4px, var(--cf-border-subtle) 6px)',
+                                          }
+                                        : { backgroundColor: variant.color }
+                                    }
                                   />
                                   <span className="cf-admin-color-chip-text">
                                     <span className="cf-admin-color-chip-name">
                                       {getColorLabel(variant.color)}
                                     </span>
                                     <span className="cf-admin-color-chip-hex">
-                                      {variant.color.toUpperCase()}
+                                      {variant.color === NO_COLOR_VALUE
+                                        ? 'Default'
+                                        : variant.color.toUpperCase()}
                                     </span>
                                   </span>
                                 </div>
@@ -1475,6 +1485,30 @@ export default function AdminProductFormPage() {
                                 </button>
                               );
                             })}
+
+                            {(() => {
+                              const noColorAdded = rows.some((r) => r.color === NO_COLOR_VALUE);
+                              return (
+                                <button
+                                  type="button"
+                                  disabled={noColorAdded}
+                                  onClick={() => handleAddColorToSize(size, NO_COLOR_VALUE)}
+                                  className={`cf-admin-color-chip ${noColorAdded ? 'is-selected' : ''}`}
+                                >
+                                  <span
+                                    className="cf-admin-color-chip-block"
+                                    style={{
+                                      background:
+                                        'repeating-linear-gradient(-45deg, var(--cf-bg-elevated), var(--cf-bg-elevated) 4px, var(--cf-border-subtle) 4px, var(--cf-border-subtle) 6px)',
+                                    }}
+                                  />
+                                  <span className="cf-admin-color-chip-text">
+                                    <span className="cf-admin-color-chip-name">No Color</span>
+                                    <span className="cf-admin-color-chip-hex">Default</span>
+                                  </span>
+                                </button>
+                              );
+                            })()}
 
                             {/* Custom Color Card (single mounted input so picker never jumps/closes while sliding) */}
                             <div
