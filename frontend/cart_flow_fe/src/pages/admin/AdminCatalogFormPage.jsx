@@ -41,8 +41,7 @@ const MAX_CATALOG_NAME_CHARS = 60;
 const MAX_CATALOG_DESC_CHARS = 240;
 const MAX_MEDIA_FILE_MB = 5;
 
-const FALLBACK_CATALOG_IMG =
-  'https://images.unsplash.com/photo-1558769132-cb1aea458c5e?q=80&w=900&auto=format&fit=crop';
+const FALLBACK_CATALOG_IMG = '/placeholder-catalog.svg';
 
 const CATALOG_VISIBILITY_OPTIONS = [
   {

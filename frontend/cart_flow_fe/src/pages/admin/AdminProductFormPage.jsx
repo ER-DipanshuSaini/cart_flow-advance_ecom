@@ -73,8 +73,7 @@ const MAX_CARE_DESC_CHARS = 180;
 const MAX_FAQ_Q_CHARS = 120;
 const MAX_FAQ_A_CHARS = 300;
 
-const FALLBACK_IMAGE =
-  'https://images.unsplash.com/photo-1507679799987-c73779587ccf?auto=format&fit=crop&w=800&q=80';
+const FALLBACK_IMAGE = '/placeholder-product.svg';
 
 function toShortSnippet(text = '', limit = 140) {
   const clean = stripHtmlTags(text);
@@ -98,7 +97,10 @@ function mapApiProductDetail(apiProd) {
       });
     });
   });
-  const galleryImages = (apiProd.images || []).map((img) => img.image).filter(Boolean);
+  const imageMeta = (apiProd.images || [])
+    .filter((img) => img.image)
+    .map((img) => ({ id: img.id, url: img.image, isPrimary: Boolean(img.is_primary) }));
+  const galleryImages = imageMeta.map((img) => img.url);
   const parsedTags = Array.isArray(apiProd.tags)
     ? apiProd.tags
     : String(apiProd.tags || '')
@@ -121,6 +123,7 @@ function mapApiProductDetail(apiProd) {
     status: apiProd.status || 'Active',
     imageUrl: apiProd.primary_image || galleryImages[0] || '',
     galleryImages,
+    imageMeta,
     tags: parsedTags,
     defaultSize:
       (apiProd.sizes || []).find((s) => s.is_default)?.size ||
@@ -196,7 +199,7 @@ function buildInitialForm(existingProduct) {
     status: 'Draft',
     imageUrl: '',
     galleryImages: [],
-    tags: ['New Drop', 'Menswear'],
+    tags: [],
     defaultSize: 'S',
     variants: [
       { key: 'S__#0f172a', size: 'S', color: '#0f172a', qty: 10 },
@@ -530,8 +533,11 @@ export default function AdminProductFormPage() {
     }
 
     const accepted = uniqueNew.slice(0, availableSlots);
-    const acceptedFiles = rawFiles.slice(0, accepted.length);
-    setPendingImageFiles((prev) => [...prev, ...acceptedFiles]);
+    const acceptedEntries = accepted.map((url, idx) => ({
+      url,
+      file: rawFiles[idx],
+    })).filter((entry) => entry.file);
+    setPendingImageFiles((prev) => [...prev, ...acceptedEntries]);
     if (uniqueNew.length > availableSlots) {
       addToast(
         'warning',
@@ -552,6 +558,7 @@ export default function AdminProductFormPage() {
   };
 
   const handleRemoveGalleryImage = (url) => {
+    setPendingImageFiles((prev) => prev.filter((item) => item.url !== url));
     setForm((prev) => {
       const nextGallery = prev.galleryImages.filter((img) => img !== url);
       const nextCover = prev.imageUrl === url ? nextGallery[0] || '' : prev.imageUrl;
@@ -908,6 +915,12 @@ export default function AdminProductFormPage() {
       colors,
     }));
 
+    const existingMeta = existingProduct?.imageMeta || [];
+    const keepImageIds = existingMeta
+      .filter((m) => form.galleryImages.includes(m.url))
+      .map((m) => m.id);
+    const primaryMatch = existingMeta.find((m) => m.url === form.imageUrl);
+
     const apiPayload = {
       catalog: matchedCatalog?.id || null,
       supplier: matchedSupplier?.id || null,
@@ -921,6 +934,12 @@ export default function AdminProductFormPage() {
       sizes: sizesPayload,
       care_instructions: cleanedCare,
       faqs: cleanedFaqs,
+      ...(isEditMode
+        ? {
+            keep_image_ids: keepImageIds,
+            primary_image_id: primaryMatch ? primaryMatch.id : null,
+          }
+        : {}),
     };
 
     setSaving(true);
@@ -932,9 +951,10 @@ export default function AdminProductFormPage() {
 
       if (savedId && pendingImageFiles.length > 0) {
         for (let i = 0; i < pendingImageFiles.length; i += 1) {
+          const entry = pendingImageFiles[i];
           const fd = new FormData();
-          fd.append('image', pendingImageFiles[i]);
-          if (i === 0 && !existingProduct?.imageUrl) {
+          fd.append('image', entry.file);
+          if (entry.url === form.imageUrl || (i === 0 && !primaryMatch && keepImageIds.length === 0)) {
             fd.append('is_primary', 'true');
           }
           await uploadAdminProductImageApi(savedId, fd);

@@ -4,8 +4,7 @@ import { ShoppingBag, Eye, Star, Check } from 'lucide-react';
 import Button from '../Button/Button';
 import './ProductCard.css';
 
-const FALLBACK_IMG =
-  'https://images.unsplash.com/photo-1507679799987-c73779587ccf?auto=format&fit=crop&w=800&q=80';
+const FALLBACK_IMG = '/placeholder-product.svg';
 
 /**
  * Standard Reusable Product Card Component

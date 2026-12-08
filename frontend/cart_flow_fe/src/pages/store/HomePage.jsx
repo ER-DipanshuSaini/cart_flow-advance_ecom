@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
@@ -12,9 +12,14 @@ import {
   Layers,
   CheckCircle2
 } from 'lucide-react';
-import { getListedStoreProducts, loadInventoryProducts } from '../../data/inventoryProducts';
+import {
+  listStorefrontCatalogsApi,
+  listStorefrontProductsApi,
+  mapStorefrontProduct,
+} from '../../services/catalogApi';
 import { useCart } from '../../context/CartContext';
-import { Button, Badge, ProductCard, Input } from '../../components/ui';
+import { Button, Badge, ProductCard, Input, stripHtmlTags } from '../../components/ui';
+import EmptyState from '../../components/common/EmptyState';
 import './StorePages.css';
 
 const HERO_SLIDES = [
@@ -47,48 +52,7 @@ const HERO_SLIDES = [
   },
 ];
 
-const CATALOG_ITEMS = [
-  {
-    id: 'shirts',
-    name: 'Textured Shirts',
-    category: 'Old Money',
-    itemCount: '48 Pieces',
-    image: 'https://images.unsplash.com/photo-1489987707025-afc232f7ea0f?q=80&w=900&auto=format&fit=crop',
-    fallback: 'https://images.unsplash.com/photo-1558769132-cb1aea458c5e?q=80&w=900&auto=format&fit=crop'
-  },
-  {
-    id: 'suiting',
-    name: 'Tailored Suiting & Blazers',
-    category: 'Formal & Suiting',
-    itemCount: '36 Pieces',
-    image: 'https://images.unsplash.com/photo-1593030761757-71fae45fa0e7?q=80&w=900&auto=format&fit=crop',
-    fallback: 'https://images.unsplash.com/photo-1507679799987-c73779587ccf?q=80&w=900&auto=format&fit=crop'
-  },
-  {
-    id: 'linen',
-    name: 'Linen & Resort Wear',
-    category: 'Linen & Resort',
-    itemCount: '42 Pieces',
-    image: 'https://images.unsplash.com/photo-1558769132-cb1aea458c5e?q=80&w=900&auto=format&fit=crop',
-    fallback: 'https://images.unsplash.com/photo-1598033129183-c4f50c736f10?q=80&w=900&auto=format&fit=crop'
-  },
-  {
-    id: 'co-ords',
-    name: 'Trousers & Co-Ords',
-    category: 'Co-Ords',
-    itemCount: '32 Pieces',
-    image: 'https://images.unsplash.com/photo-1525507119028-ed4c629a60a3?q=80&w=900&auto=format&fit=crop',
-    fallback: 'https://images.unsplash.com/photo-1516257984-b1b4d707412e?q=80&w=900&auto=format&fit=crop'
-  },
-  {
-    id: 'footwear',
-    name: 'Handcrafted Footwear',
-    category: 'Footwear',
-    itemCount: '24 Pieces',
-    image: 'https://images.unsplash.com/photo-1533867617858-e7b97e060509?q=80&w=900&auto=format&fit=crop',
-    fallback: 'https://images.unsplash.com/photo-1549298916-b41d501d3772?q=80&w=900&auto=format&fit=crop'
-  }
-];
+const FALLBACK_CATALOG_IMAGE = '/placeholder-catalog.svg';
 
 export default function HomePage() {
   const { addToCart } = useCart();
@@ -96,12 +60,49 @@ export default function HomePage() {
   const [addedItemNotice, setAddedItemNotice] = useState(null);
   const [vipEmail, setVipEmail] = useState('');
   const [vipSubscribed, setVipSubscribed] = useState(false);
+  const [catalogItems, setCatalogItems] = useState([]);
+  const [storeProducts, setStoreProducts] = useState([]);
+  const [totalProductsCount, setTotalProductsCount] = useState(0);
+  const [loadingStore, setLoadingStore] = useState(true);
 
   useEffect(() => {
     const timer = setInterval(() => {
       setActiveSlide((prev) => (prev + 1) % HERO_SLIDES.length);
     }, 6000);
     return () => clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoadingStore(true);
+    Promise.all([
+      listStorefrontCatalogsApi({ page_size: 10 }),
+      listStorefrontProductsApi({ page_size: 8 }),
+    ])
+      .then(([catRes, prodRes]) => {
+        if (cancelled) return;
+        const catRows = Array.isArray(catRes?.data) ? catRes.data : [];
+        const prodRows = Array.isArray(prodRes?.data) ? prodRes.data : [];
+        setCatalogItems(
+          catRows.map((c) => ({
+            id: c.id,
+            name: c.name || '',
+            category: c.name || '',
+            itemCount: `${c.product_count ?? 0} Pieces`,
+            image: c.banner_image || FALLBACK_CATALOG_IMAGE,
+            fallback: FALLBACK_CATALOG_IMAGE,
+          }))
+        );
+        setStoreProducts(prodRows.map(mapStorefrontProduct).filter(Boolean));
+        setTotalProductsCount(prodRes?.meta?.count ?? prodRows.length);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setLoadingStore(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const handleQuickAdd = (product) => {
@@ -121,11 +122,7 @@ export default function HomePage() {
     }
   };
 
-  const storeProducts = useMemo(() => getListedStoreProducts(), []);
-  const spotlightProduct =
-    storeProducts.find((p) => p.id === 6) ||
-    storeProducts[0] ||
-    loadInventoryProducts()[0];
+  const spotlightProduct = storeProducts[0] || null;
 
   return (
     <div className="cf-store-page">
@@ -198,32 +195,40 @@ export default function HomePage() {
           </Link>
         </div>
 
-        <div className="cf-catalog-showcase-grid">
-          {CATALOG_ITEMS.map((item) => (
-            <Link
-              key={item.id}
-              to={`/shop?cat=${encodeURIComponent(item.category)}`}
-              className="cf-catalog-card"
-            >
-              <div className="cf-catalog-img-wrap">
-                <img
-                  src={item.image}
-                  alt={item.name}
-                  loading="lazy"
-                  onError={(e) => {
-                    if (item.fallback) e.currentTarget.src = item.fallback;
-                  }}
-                />
-              </div>
-              <div className="cf-catalog-meta">
-                <h3 className="cf-catalog-name">{item.name}</h3>
-                <span className="cf-catalog-count">
-                  {item.itemCount} <ArrowRight size={11} />
-                </span>
-              </div>
-            </Link>
-          ))}
-        </div>
+        {!loadingStore && catalogItems.length === 0 ? (
+          <EmptyState
+            icon={Layers}
+            title="No Catalogs Available"
+            description="New curated collections will appear here once published."
+          />
+        ) : (
+          <div className="cf-catalog-showcase-grid">
+            {catalogItems.map((item) => (
+              <Link
+                key={item.id}
+                to={`/shop?cat=${encodeURIComponent(item.category)}`}
+                className="cf-catalog-card"
+              >
+                <div className="cf-catalog-img-wrap">
+                  <img
+                    src={item.image}
+                    alt={item.name}
+                    loading="lazy"
+                    onError={(e) => {
+                      if (item.fallback) e.currentTarget.src = item.fallback;
+                    }}
+                  />
+                </div>
+                <div className="cf-catalog-meta">
+                  <h3 className="cf-catalog-name">{item.name}</h3>
+                  <span className="cf-catalog-count">
+                    {item.itemCount} <ArrowRight size={11} />
+                  </span>
+                </div>
+              </Link>
+            ))}
+          </div>
+        )}
       </section>
 
       {/* 4. Trending Drops: 4-Column Sleek Compact Grid */}
@@ -234,25 +239,34 @@ export default function HomePage() {
             <h2 className="cf-section-headline">Trending Essentials</h2>
           </div>
           <Link to="/shop" className="cf-section-view-all">
-            View All ({storeProducts.length}) <ArrowRight size={14} />
+            View All ({totalProductsCount}) <ArrowRight size={14} />
           </Link>
         </div>
 
         {/* 4 Cards in 1 Row (Compact & Modern) */}
-        <div className="cf-products-compact-grid">
-          {storeProducts.slice(0, 8).map((product) => (
-            <ProductCard
-              key={product.id}
-              product={product}
-              onQuickAdd={handleQuickAdd}
-              isAdded={addedItemNotice === product.id}
-            />
-          ))}
-        </div>
+        {!loadingStore && storeProducts.length === 0 ? (
+          <EmptyState
+            icon={ShoppingBag}
+            title="No Products Available"
+            description="Active storefront pieces will appear here as soon as they are listed."
+          />
+        ) : (
+          <div className="cf-products-compact-grid">
+            {storeProducts.slice(0, 8).map((product) => (
+              <ProductCard
+                key={product.id}
+                product={product}
+                onQuickAdd={handleQuickAdd}
+                isAdded={addedItemNotice === product.id}
+              />
+            ))}
+          </div>
+        )}
       </section>
 
       {/* 5. NEW: Architectural Spotlight Capsule Feature */}
-      <section className="cf-store-container cf-spotlight-section">
+      {spotlightProduct && (
+        <section className="cf-store-container cf-spotlight-section">
         <div className="cf-spotlight-card">
           <div className="cf-spotlight-media">
             <img
@@ -266,28 +280,40 @@ export default function HomePage() {
           </div>
 
           <div className="cf-spotlight-content">
-            <span className="cf-spotlight-tag">HERITAGE TAILORING 2026</span>
+            {spotlightProduct.tags?.[0] && (
+              <span className="cf-spotlight-tag">
+                {spotlightProduct.tags[0].toUpperCase()}
+              </span>
+            )}
             <h3 className="cf-spotlight-title">{spotlightProduct.title}</h3>
-            <p className="cf-spotlight-desc">
-              Precision-tailored from bespoke Italian high-twist wool with subtle roped shoulders and sharp peak lapels. Designed to drape effortlessly from board meetings to evening Galas.
-            </p>
+            {(spotlightProduct.shortDescription || stripHtmlTags(spotlightProduct.description)) && (
+              <p className="cf-spotlight-desc">
+                {spotlightProduct.shortDescription || stripHtmlTags(spotlightProduct.description)}
+              </p>
+            )}
 
             <div className="cf-spotlight-specs">
               <div className="cf-spec-item">
-                <span className="cf-spec-label">Material Weave</span>
-                <span className="cf-spec-value">100% Tropical Wool</span>
+                <span className="cf-spec-label">Catalog</span>
+                <span className="cf-spec-value">{spotlightProduct.category || '—'}</span>
               </div>
               <div className="cf-spec-item">
-                <span className="cf-spec-label">Fit Profile</span>
-                <span className="cf-spec-value">Structured Architectural</span>
+                <span className="cf-spec-label">Sizes</span>
+                <span className="cf-spec-value">{spotlightProduct.sizes?.join(', ') || '—'}</span>
               </div>
               <div className="cf-spec-item">
-                <span className="cf-spec-label">Hardware</span>
-                <span className="cf-spec-value">Hand-Carved Horn Buttons</span>
+                <span className="cf-spec-label">Colors</span>
+                <span className="cf-spec-value">
+                  {spotlightProduct.colors?.length > 0
+                    ? `${spotlightProduct.colors.length} shade(s)`
+                    : 'Standard'}
+                </span>
               </div>
               <div className="cf-spec-item">
-                <span className="cf-spec-label">Origin</span>
-                <span className="cf-spec-value">Florence Atelier</span>
+                <span className="cf-spec-label">Availability</span>
+                <span className="cf-spec-value">
+                  {spotlightProduct.inStock ? 'In Stock' : 'Out of Stock'}
+                </span>
               </div>
             </div>
 
@@ -318,6 +344,7 @@ export default function HomePage() {
           </div>
         </div>
       </section>
+      )}
 
       {/* 6. NEW: Shop by Fabric / Textile Architecture */}
       <section className="cf-store-section cf-store-container">

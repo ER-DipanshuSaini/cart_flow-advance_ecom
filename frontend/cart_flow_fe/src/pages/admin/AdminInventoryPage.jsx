@@ -30,8 +30,7 @@ import {
 import { listAdminProductsApi } from '../../services/catalogApi';
 import './AdminConsole.css';
 
-const FALLBACK_PRODUCT_IMG =
-  'https://images.unsplash.com/photo-1507679799987-c73779587ccf?auto=format&fit=crop&w=400&q=80';
+const FALLBACK_PRODUCT_IMG = '/placeholder-product.svg';
 
 export default function AdminInventoryPage() {
   const navigate = useNavigate();

@@ -23,8 +23,7 @@ import {
 import { listAdminCatalogsApi } from '../../services/catalogApi';
 import './AdminConsole.css';
 
-const FALLBACK_CATALOG_IMG =
-  'https://images.unsplash.com/photo-1558769132-cb1aea458c5e?q=80&w=900&auto=format&fit=crop';
+const FALLBACK_CATALOG_IMG = '/placeholder-catalog.svg';
 
 export default function AdminCatalogPage() {
   const navigate = useNavigate();

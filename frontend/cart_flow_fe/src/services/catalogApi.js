@@ -142,6 +142,111 @@ export function uploadAdminProductImageApi(productId, formData) {
   });
 }
 
+// --- Storefront Catalogs & Products ---
+export function listStorefrontCatalogsApi(params = {}) {
+  return apiRequest(`/store/catalogs/${buildQuery(params)}`, {
+    method: 'GET',
+    authScope: null,
+  });
+}
+
+export function listStorefrontProductsApi(params = {}) {
+  return apiRequest(`/store/products/${buildQuery(params)}`, {
+    method: 'GET',
+    authScope: null,
+  });
+}
+
+export function getStorefrontProductApi(id) {
+  return apiRequest(`/store/products/${id}/`, {
+    method: 'GET',
+    authScope: null,
+  });
+}
+
+// --- Customer Wishlist ---
+export function listWishlistApi(params = {}) {
+  return apiRequest(`/wishlist/${buildQuery(params)}`, {
+    method: 'GET',
+    authScope: 'customer',
+  });
+}
+
+export function toggleWishlistApi(productId) {
+  return apiRequest('/wishlist/toggle/', {
+    method: 'POST',
+    body: { product_id: productId },
+    authScope: 'customer',
+  });
+}
+
+const FALLBACK_STORE_IMG = '/placeholder-product.svg';
+
+export function mapStorefrontProduct(p) {
+  if (!p) return null;
+  const parsedTags = Array.isArray(p.tags)
+    ? p.tags
+    : String(p.tags || '')
+        .split(',')
+        .map((t) => t.trim())
+        .filter(Boolean);
+
+  const variants = [];
+  const sizeSet = [];
+  const colorSet = new Set();
+  (p.sizes || []).forEach((s) => {
+    if (s.size) sizeSet.push(s.size);
+    (s.colors || []).forEach((c) => {
+      const color = String(c.color || '').toLowerCase();
+      if (color) colorSet.add(color);
+      variants.push({
+        id: c.id,
+        key: `${s.size}__${color}`,
+        size: s.size,
+        color,
+        qty: Number(c.qty || 0),
+      });
+    });
+  });
+
+  const galleryImages = (p.images || []).map((img) => img.image).filter(Boolean);
+  const price = Number(p.selling_price || 0);
+  const originalPrice = Number(p.mrp || 0);
+  const stockCount = p.total_stock ?? variants.reduce((sum, v) => sum + v.qty, 0);
+
+  return {
+    id: p.id,
+    title: p.title || '',
+    catalogId: p.catalog,
+    category: p.catalog_name || 'Collection',
+    supplier: p.supplier_name || '',
+    price,
+    originalPrice: originalPrice > price ? originalPrice : undefined,
+    imageUrl: p.primary_image || galleryImages[0] || FALLBACK_STORE_IMG,
+    galleryImages: galleryImages.length > 0 ? galleryImages : [p.primary_image || FALLBACK_STORE_IMG],
+    stockCount,
+    inStock: stockCount > 0,
+    tags: parsedTags,
+    badge: parsedTags[0] || '',
+    sizes: sizeSet,
+    defaultSize: (p.sizes || []).find((s) => s.is_default)?.size || sizeSet[0] || '',
+    colors: Array.from(colorSet).filter((c) => c && c !== 'no-color'),
+    variants,
+    shortDescription: p.short_description || '',
+    description: p.description || '',
+    careInstructions: (p.care_instructions || []).map((ci) => ({
+      title: ci.heading || '',
+      description: ci.description || '',
+    })),
+    faqs: (p.faqs || []).map((f) => ({
+      q: f.question || '',
+      a: f.answer || '',
+    })),
+    rating: Number(p.rating || 0),
+    reviewCount: Number(p.review_count || 0),
+  };
+}
+
 // --- Admin Inventory Variants ---
 export function listAdminInventoryApi(params = {}) {
   return apiRequest(`/admin/inventory/${buildQuery(params)}`, {

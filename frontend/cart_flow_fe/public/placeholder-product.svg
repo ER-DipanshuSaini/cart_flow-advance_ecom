@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="500" height="600" viewBox="0 0 500 600" fill="none">
+  <rect width="500" height="600" fill="#FFFFFF"/>
+  <rect x="24" y="24" width="452" height="552" rx="16" stroke="#CBD5E1" stroke-width="1.5" stroke-dasharray="6 6"/>
+  <!-- Larger Modern Minimalist Shopping Bag & Apparel Tag -->
+  <circle cx="250" cy="264" r="154" fill="#F1F5F9"/>
+  <path d="M198 196V166C198 137.281 221.281 114 250 114C278.719 114 302 137.281 302 166V196" stroke="#94A3B8" stroke-width="4.5" stroke-linecap="round"/>
+  <path d="M132 210C132 197.85 141.85 188 154 188H346C358.15 188 368 197.85 368 210L382 384C383.173 398.583 371.65 411 357.022 411H142.978C128.35 411 116.827 398.583 118 384L132 210Z" fill="#F8FAFC" stroke="#94A3B8" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M178 242H322" stroke="#CBD5E1" stroke-width="3" stroke-linecap="round"/>
+  <!-- Minimal Hang Tag Accent -->
+  <path d="M230 282L272 282L294 312L252 360L212 320L230 282Z" fill="#E2E8F0" stroke="#94A3B8" stroke-width="3" stroke-linejoin="round"/>
+  <circle cx="258" cy="305" r="5" fill="#94A3B8"/>
+  <text x="250" y="482" text-anchor="middle" fill="#64748B" font-family="system-ui, -apple-system, sans-serif" font-size="16" font-weight="600" letter-spacing="2.8">NO PRODUCT IMAGE</text>
+</svg>

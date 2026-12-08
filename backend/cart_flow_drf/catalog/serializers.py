@@ -26,7 +26,12 @@ class SupplierSerializer(serializers.ModelSerializer):
 
 
 class CatalogSerializer(serializers.ModelSerializer):
-    product_count = serializers.IntegerField(source="products.count", read_only=True)
+    product_count = serializers.SerializerMethodField()
+
+    def get_product_count(self, obj):
+        if hasattr(obj, "active_product_count"):
+            return obj.active_product_count
+        return obj.products.count()
 
     class Meta:
         model = Catalog
@@ -94,6 +99,7 @@ class ProductListSerializer(serializers.ModelSerializer):
     )
     primary_image = serializers.SerializerMethodField()
     total_stock = serializers.SerializerMethodField()
+    sizes = ProductSizeSerializer(many=True, read_only=True)
 
     class Meta:
         model = Product
@@ -106,15 +112,18 @@ class ProductListSerializer(serializers.ModelSerializer):
             "supplier_name",
             "selling_price",
             "mrp",
+            "short_description",
             "status",
             "tags",
             "primary_image",
             "total_stock",
+            "sizes",
             "created_at",
         ]
 
     def get_primary_image(self, obj):
-        img = obj.images.first()
+        images = list(obj.images.all())
+        img = next((i for i in images if i.is_primary), None) or (images[0] if images else None)
         if not img or not img.image:
             return None
         request = self.context.get("request")
@@ -125,18 +134,15 @@ class ProductListSerializer(serializers.ModelSerializer):
 
 
 class ProductDetailSerializer(ProductListSerializer):
-    sizes = ProductSizeSerializer(many=True, read_only=True)
     images = ProductImageSerializer(many=True, read_only=True)
     care_instructions = ProductCareInstructionSerializer(many=True, read_only=True)
     faqs = ProductFAQSerializer(many=True, read_only=True)
 
     class Meta(ProductListSerializer.Meta):
         fields = ProductListSerializer.Meta.fields + [
-            "short_description",
             "description",
             "care_instructions",
             "faqs",
-            "sizes",
             "images",
             "updated_at",
         ]
@@ -293,6 +299,12 @@ class AdminProductWriteSerializer(serializers.ModelSerializer):
     sizes = ProductSizeSerializer(many=True, required=False)
     care_instructions = ProductCareInstructionSerializer(many=True, required=False)
     faqs = ProductFAQSerializer(many=True, required=False)
+    keep_image_ids = serializers.ListField(
+        child=serializers.IntegerField(), required=False, write_only=True
+    )
+    primary_image_id = serializers.IntegerField(
+        required=False, allow_null=True, write_only=True
+    )
 
     def validate_description(self, value):
         return sanitize_rich_html(value)
@@ -313,6 +325,8 @@ class AdminProductWriteSerializer(serializers.ModelSerializer):
             "sizes",
             "care_instructions",
             "faqs",
+            "keep_image_ids",
+            "primary_image_id",
         ]
 
     @transaction.atomic
@@ -320,6 +334,8 @@ class AdminProductWriteSerializer(serializers.ModelSerializer):
         sizes_data = validated_data.pop("sizes", [])
         care_data = validated_data.pop("care_instructions", [])
         faqs_data = validated_data.pop("faqs", [])
+        validated_data.pop("keep_image_ids", None)
+        validated_data.pop("primary_image_id", None)
         product = Product.objects.create(**validated_data)
         _sync_product_sizes(product, sizes_data)
         _replace_nested_rows(ProductCareInstruction, product, care_data)
@@ -331,6 +347,8 @@ class AdminProductWriteSerializer(serializers.ModelSerializer):
         sizes_data = validated_data.pop("sizes", None)
         care_data = validated_data.pop("care_instructions", None)
         faqs_data = validated_data.pop("faqs", None)
+        keep_image_ids = validated_data.pop("keep_image_ids", None)
+        primary_image_id = validated_data.pop("primary_image_id", None)
         for attr, val in validated_data.items():
             setattr(instance, attr, val)
         instance.save()
@@ -341,6 +359,15 @@ class AdminProductWriteSerializer(serializers.ModelSerializer):
             _replace_nested_rows(ProductCareInstruction, instance, care_data)
         if faqs_data is not None:
             _replace_nested_rows(ProductFAQ, instance, faqs_data)
+        if keep_image_ids is not None:
+            ProductImage.objects.filter(product=instance).exclude(
+                id__in=keep_image_ids
+            ).delete()
+        if primary_image_id is not None:
+            ProductImage.objects.filter(product=instance).update(is_primary=False)
+            ProductImage.objects.filter(
+                product=instance, id=primary_image_id
+            ).update(is_primary=True)
         return instance
 
 

@@ -1,4 +1,4 @@
-from django.db.models import Q
+from django.db.models import Count, Q
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import AllowAny
@@ -27,7 +27,12 @@ class StorefrontCatalogViewSet(viewsets.ReadOnlyModelViewSet):
     serializer_class = CatalogSerializer
 
     def get_queryset(self):
-        return Catalog.objects.filter(status=Catalog.Status.ACTIVE)
+        return Catalog.objects.filter(status=Catalog.Status.ACTIVE).annotate(
+            active_product_count=Count(
+                "products",
+                filter=Q(products__status=Product.Status.ACTIVE),
+            )
+        )
 
 
 class StorefrontProductViewSet(viewsets.ReadOnlyModelViewSet):
@@ -41,6 +46,7 @@ class StorefrontProductViewSet(viewsets.ReadOnlyModelViewSet):
     def get_queryset(self):
         qs = (
             Product.objects.filter(status=Product.Status.ACTIVE)
+            .filter(Q(catalog__isnull=True) | Q(catalog__status=Catalog.Status.ACTIVE))
             .select_related("catalog", "supplier")
             .prefetch_related("sizes__colors", "images", "care_instructions", "faqs")
         )
