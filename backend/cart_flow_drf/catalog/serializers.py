@@ -150,26 +150,74 @@ class AdminCatalogDetailSerializer(CatalogSerializer):
 
 
 def _replace_nested_rows(model_cls, product, rows):
+    existing = list(model_cls.objects.filter(product=product).order_by("id"))
+    if len(existing) == len(rows) and all(
+        all(getattr(obj, k) == v for k, v in row.items())
+        for obj, row in zip(existing, rows)
+    ):
+        return
     model_cls.objects.filter(product=product).delete()
     model_cls.objects.bulk_create([model_cls(product=product, **row) for row in rows])
 
 
-def _replace_product_sizes(product, sizes_data):
-    ProductSize.objects.filter(product=product).delete()
+def _sync_product_sizes(product, sizes_data):
+    existing_sizes = {
+        ps.size: ps
+        for ps in ProductSize.objects.filter(product=product).prefetch_related("colors")
+    }
     has_explicit_default = any(bool(entry.get("is_default")) for entry in sizes_data)
     default_assigned = False
+    kept_size_ids = set()
+
     for idx, size_entry in enumerate(sizes_data):
+        size_name = size_entry["size"]
         colors_data = size_entry.get("colors", [])
-        want_default = bool(size_entry.get("is_default", False)) if has_explicit_default else idx == 0
+        want_default = (
+            bool(size_entry.get("is_default", False))
+            if has_explicit_default
+            else idx == 0
+        )
         is_default = want_default and not default_assigned
         if is_default:
             default_assigned = True
-        ps = ProductSize.objects.create(
-            product=product, size=size_entry["size"], is_default=is_default
-        )
-        ProductVariant.objects.bulk_create(
-            [ProductVariant(product_size=ps, **c) for c in colors_data]
-        )
+
+        ps = existing_sizes.get(size_name)
+        if ps is None:
+            ps = ProductSize.objects.create(
+                product=product, size=size_name, is_default=is_default
+            )
+        elif ps.is_default != is_default:
+            ps.is_default = is_default
+            ps.save(update_fields=["is_default"])
+
+        kept_size_ids.add(ps.id)
+
+        existing_variants = {v.color: v for v in ps.colors.all()}
+        kept_colors = set()
+        for c in colors_data:
+            color_key = c["color"]
+            qty_val = c.get("qty", 0)
+            kept_colors.add(color_key)
+            variant = existing_variants.get(color_key)
+            if variant is None:
+                ProductVariant.objects.create(
+                    product_size=ps, color=color_key, qty=qty_val
+                )
+            elif variant.qty != qty_val:
+                variant.qty = qty_val
+                variant.save(update_fields=["qty", "updated_at"])
+
+        removed_variant_ids = [
+            v.id for col, v in existing_variants.items() if col not in kept_colors
+        ]
+        if removed_variant_ids:
+            ProductVariant.objects.filter(id__in=removed_variant_ids).delete()
+
+    removed_size_ids = [
+        ps.id for ps in existing_sizes.values() if ps.id not in kept_size_ids
+    ]
+    if removed_size_ids:
+        ProductSize.objects.filter(id__in=removed_size_ids).delete()
 
 
 ALLOWED_RICH_TAGS = {
@@ -273,7 +321,7 @@ class AdminProductWriteSerializer(serializers.ModelSerializer):
         care_data = validated_data.pop("care_instructions", [])
         faqs_data = validated_data.pop("faqs", [])
         product = Product.objects.create(**validated_data)
-        _replace_product_sizes(product, sizes_data)
+        _sync_product_sizes(product, sizes_data)
         _replace_nested_rows(ProductCareInstruction, product, care_data)
         _replace_nested_rows(ProductFAQ, product, faqs_data)
         return product
@@ -288,7 +336,7 @@ class AdminProductWriteSerializer(serializers.ModelSerializer):
         instance.save()
 
         if sizes_data is not None:
-            _replace_product_sizes(instance, sizes_data)
+            _sync_product_sizes(instance, sizes_data)
         if care_data is not None:
             _replace_nested_rows(ProductCareInstruction, instance, care_data)
         if faqs_data is not None:
