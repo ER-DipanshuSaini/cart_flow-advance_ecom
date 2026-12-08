@@ -15,6 +15,8 @@ from .serializers import (
     ProductDetailSerializer,
     ProductImageSerializer,
     ProductListSerializer,
+    StorefrontProductDetailSerializer,
+    StorefrontProductListSerializer,
     SupplierSerializer,
     WishlistItemSerializer,
 )
@@ -35,13 +37,22 @@ class StorefrontCatalogViewSet(viewsets.ReadOnlyModelViewSet):
         )
 
 
+def _parse_tags(raw_tags):
+    """Normalize Product.tags (list or comma-separated string) into a lowercase set."""
+    if isinstance(raw_tags, list):
+        return {str(tag).strip().lower() for tag in raw_tags if str(tag).strip()}
+    if isinstance(raw_tags, str):
+        return {tag.strip().lower() for tag in raw_tags.split(",") if tag.strip()}
+    return set()
+
+
 class StorefrontProductViewSet(viewsets.ReadOnlyModelViewSet):
     permission_classes = [AllowAny]
 
     def get_serializer_class(self):
         if self.action == "retrieve":
-            return ProductDetailSerializer
-        return ProductListSerializer
+            return StorefrontProductDetailSerializer
+        return StorefrontProductListSerializer
 
     def get_queryset(self):
         qs = (
@@ -62,6 +73,31 @@ class StorefrontProductViewSet(viewsets.ReadOnlyModelViewSet):
                 | Q(description__icontains=search)
             )
         return qs
+
+    @action(detail=True, methods=["get"])
+    def related(self, request, pk=None):
+        product = self.get_object()
+        product_tags = _parse_tags(product.tags)
+        if not product_tags:
+            return api_success(data=[])
+
+        candidates = (
+            self.get_queryset()
+            .exclude(id=product.id)
+            .order_by("-created_at")
+        )
+        scored = []
+        for candidate in candidates:
+            overlap = len(product_tags & _parse_tags(candidate.tags))
+            if overlap > 0:
+                scored.append((overlap, candidate))
+
+        scored.sort(key=lambda item: (-item[0], -item[1].created_at.timestamp()))
+        related_products = [item[1] for item in scored[:4]]
+        serializer = StorefrontProductListSerializer(
+            related_products, many=True, context=self.get_serializer_context()
+        )
+        return api_success(data=serializer.data)
 
 
 class WishlistViewSet(viewsets.ModelViewSet):

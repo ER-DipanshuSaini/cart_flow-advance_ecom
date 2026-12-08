@@ -8,7 +8,10 @@ import {
   Plus,
   Heart,
   Share2,
-  Ruler,
+  Droplets,
+  Wind,
+  Sparkles,
+  ShieldCheck,
   ChevronUp,
   ChevronDown,
   MapPin,
@@ -16,13 +19,41 @@ import {
   ChevronRight,
   Maximize2,
   Info,
-  HelpCircle
+  HelpCircle,
+  FileText
 } from 'lucide-react';
-import { getColorLabel, getListedStoreProducts, loadInventoryProducts, normalizeCarePoints, normalizeColorHex } from '../../data/inventoryProducts';
+import {
+  NO_COLOR_VALUE,
+  getColorLabel,
+  normalizeCarePoints,
+  normalizeColorHex,
+} from '../../data/inventoryProducts';
+import {
+  getRelatedStorefrontProductsApi,
+  getStorefrontProductApi,
+  listWishlistApi,
+  mapStorefrontProduct,
+  toggleWishlistApi,
+} from '../../services/catalogApi';
 import { useCart } from '../../context/CartContext';
 import { useAuth } from '../../context/AuthContext';
 import { Button, ProductCard, ProductReviews, ToastContainer, Modal, sanitizeRichHtml, stripHtmlTags } from '../../components/ui';
+import EmptyState from '../../components/common/EmptyState';
 import './StorePages.css';
+
+function getCareIcon(title = '') {
+  const t = String(title).toLowerCase();
+  if (t.includes('wash') || t.includes('clean') || t.includes('bleach') || t.includes('water')) {
+    return Droplets;
+  }
+  if (t.includes('dry') || t.includes('air') || t.includes('sun')) {
+    return Wind;
+  }
+  if (t.includes('iron') || t.includes('steam') || t.includes('press') || t.includes('finish')) {
+    return Sparkles;
+  }
+  return ShieldCheck;
+}
 
 export default function ProductDetailPage() {
   const { id } = useParams();
@@ -30,65 +61,121 @@ export default function ProductDetailPage() {
   const { addToCart } = useCart();
   const { customer } = useAuth();
 
-  const allProducts = useMemo(() => loadInventoryProducts(), []);
-  const listedProducts = useMemo(() => getListedStoreProducts(), []);
+  const [product, setProduct] = useState(null);
+  const [loadingProduct, setLoadingProduct] = useState(true);
+  const [relatedProducts, setRelatedProducts] = useState([]);
+  const [loadingRelated, setLoadingRelated] = useState(true);
 
-  const product = useMemo(() => {
-    return (
-      allProducts.find((p) => p.id === Number(id)) ||
-      listedProducts[0] ||
-      allProducts[0]
-    );
-  }, [allProducts, listedProducts, id]);
+  useEffect(() => {
+    let cancelled = false;
+    setLoadingProduct(true);
+    setLoadingRelated(true);
+    setRelatedProducts([]);
 
-  // Gallery Images (Admin uploaded gallery + color-specific images + Multi-Angle Views)
+    Promise.all([
+      getStorefrontProductApi(id),
+      getRelatedStorefrontProductsApi(id).catch(() => ({ data: [] })),
+    ])
+      .then(([detailRes, relatedRes]) => {
+        if (cancelled) return;
+        const mapped = detailRes?.data ? mapStorefrontProduct(detailRes.data) : null;
+        setProduct(mapped);
+        const relatedRows = Array.isArray(relatedRes?.data) ? relatedRes.data : [];
+        setRelatedProducts(relatedRows.map(mapStorefrontProduct).filter(Boolean));
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setProduct(null);
+          setRelatedProducts([]);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoadingProduct(false);
+          setLoadingRelated(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [id]);
+
+  // Gallery Images (Admin uploaded gallery or clean product placeholder)
   const galleryImages = useMemo(() => {
-    const colorImgList = product.colorImages ? Object.values(product.colorImages) : [];
+    if (!product) return ['/placeholder-product.svg'];
     const customList = Array.from(
-      new Set([product.imageUrl, ...colorImgList, ...(product.galleryImages || [])].filter(Boolean))
+      new Set([product.imageUrl, ...(product.galleryImages || [])].filter(Boolean))
     );
-    if (customList.length > 1) {
-      return customList;
-    }
-
-    const baseImages = [
-      product.imageUrl,
-      'https://images.unsplash.com/photo-1598033129183-c4f50c736f10?auto=format&fit=crop&w=1000&q=85',
-      'https://images.unsplash.com/photo-1617137984095-74e4e5e3613f?auto=format&fit=crop&w=1000&q=85',
-      'https://images.unsplash.com/photo-1489987707025-afc232f7ea0f?auto=format&fit=crop&w=1000&q=85',
-    ].filter(Boolean);
-
-    if (product.id === 1 || product.id === 2) {
-      return [
-        ...baseImages,
-        'https://images.unsplash.com/photo-1521572267360-ee0c2909d518?auto=format&fit=crop&w=1000&q=85',
-        'https://images.unsplash.com/photo-1576566588028-4147f3842f27?auto=format&fit=crop&w=1000&q=85',
-        'https://images.unsplash.com/photo-1602810318383-e386cc2a3ccf?auto=format&fit=crop&w=1000&q=85',
-        'https://images.unsplash.com/photo-1507679799987-c73779587ccf?auto=format&fit=crop&w=1000&q=85',
-      ];
-    }
-
-    return baseImages;
+    return customList.length > 0 ? customList : ['/placeholder-product.svg'];
   }, [product]);
 
   const defaultProductSize =
-    (product.defaultSize && product.sizes.includes(product.defaultSize)
+    (product?.defaultSize && product.sizes.includes(product.defaultSize)
       ? product.defaultSize
-      : product.sizes[0]) || 'M';
+      : product?.sizes?.[0]) || '';
 
   const [activeImgIndex, setActiveImgIndex] = useState(0);
   const [selectedSize, setSelectedSize] = useState(defaultProductSize);
-  const [selectedColor, setSelectedColor] = useState(product.colors[0] || '#111');
+  const [selectedColor, setSelectedColor] = useState('');
   const [quantity, setQuantity] = useState(1);
+
+  const colorsForSelectedSize = useMemo(() => {
+    if (!product) return [];
+    const sizeVariants = (product.variants || []).filter(
+      (v) => !selectedSize || v.size === selectedSize
+    );
+    const seen = new Set();
+    const list = [];
+    sizeVariants.forEach((v) => {
+      const col = normalizeColorHex(v.color);
+      if (col && !seen.has(col)) {
+        seen.add(col);
+        list.push(col);
+      }
+    });
+    return list;
+  }, [product, selectedSize]);
 
   useEffect(() => {
     setActiveImgIndex(0);
     setSelectedSize(defaultProductSize);
-    setSelectedColor(product.colors[0] || '#111');
+    const defaultVariants = (product?.variants || []).filter(
+      (v) => !defaultProductSize || v.size === defaultProductSize
+    );
+    const firstColor = defaultVariants[0]?.color
+      ? normalizeColorHex(defaultVariants[0].color)
+      : product?.colors?.[0] || '';
+    setSelectedColor(firstColor);
     setQuantity(1);
   }, [id, product, defaultProductSize]);
+
+  useEffect(() => {
+    if (colorsForSelectedSize.length === 0) return;
+    const norm = normalizeColorHex(selectedColor);
+    if (!colorsForSelectedSize.includes(norm)) {
+      setSelectedColor(colorsForSelectedSize[0]);
+    }
+  }, [colorsForSelectedSize, selectedColor]);
+
   const [isWishlisted, setIsWishlisted] = useState(false);
-  const [sizeModalOpen, setSizeModalOpen] = useState(false);
+
+  useEffect(() => {
+    if (!customer?.id || !product?.id) {
+      setIsWishlisted(false);
+      return;
+    }
+    let cancelled = false;
+    listWishlistApi({ page_size: 100 })
+      .then((res) => {
+        if (cancelled) return;
+        const rows = Array.isArray(res?.data) ? res.data : [];
+        setIsWishlisted(rows.some((w) => Number(w.product?.id ?? w.product_id) === Number(product.id)));
+      })
+      .catch(() => { });
+    return () => {
+      cancelled = true;
+    };
+  }, [customer?.id, product?.id]);
   const [fullViewOpen, setFullViewOpen] = useState(false);
   const [activeTab, setActiveTab] = useState('details');
   const [openFaqIndex, setOpenFaqIndex] = useState(0);
@@ -97,23 +184,27 @@ export default function ProductDetailPage() {
   const thumbsListRef = useRef(null);
 
   // Stock & Short Description (variant-aware)
-  const selectedVariant = Array.isArray(product.variants)
+  const selectedVariant = Array.isArray(product?.variants)
     ? product.variants.find(
-        (v) =>
-          v.size === selectedSize &&
-          normalizeColorHex(v.color) === normalizeColorHex(selectedColor)
-      )
+      (v) =>
+        v.size === selectedSize &&
+        normalizeColorHex(v.color) === normalizeColorHex(selectedColor)
+    )
     : null;
-  const stockCount = selectedVariant
-    ? Number(selectedVariant.qty) || 0
-    : typeof product.stockCount === 'number'
-    ? product.stockCount
-    : product.inStock
-    ? 5
-    : 0;
-  const isOutOfStock = product.status !== 'Active' || !product.inStock || stockCount <= 0;
+  const isOutOfStock = selectedVariant
+    ? !selectedVariant.inStock
+    : !product || !product.inStock;
+  const stockLabel =
+    selectedVariant &&
+    selectedVariant.stockStatus &&
+    selectedVariant.stockStatus !== 'In Stock'
+      ? selectedVariant.stockStatus
+      : '';
+  const lowMatch = stockLabel.match(/^Only\s+(\d+)\s+left$/i);
+  const maxSelectableQty = lowMatch ? Number(lowMatch[1]) : 10;
 
   const shortDescription = useMemo(() => {
+    if (!product) return '';
     if (product.shortDescription && product.shortDescription.trim()) {
       return product.shortDescription.trim();
     }
@@ -121,40 +212,50 @@ export default function ProductDetailPage() {
     if (!plain) return 'No short description available for this item.';
     const words = plain.split(/\s+/);
     return words.length > 20 ? `${words.slice(0, 20).join(' ')}...` : plain;
-  }, [product.description, product.shortDescription]);
+  }, [product]);
 
-  // Delivery Address Lookup (Selected address from profile or null)
+  // Delivery Address Lookup (Customer default address or null)
   const deliveryAddress = useMemo(() => {
-    if (!customer) return null;
-    try {
-      const saved = localStorage.getItem('cf_selected_address');
-      if (saved) return JSON.parse(saved);
-    } catch {
-      // ignore storage errors
-    }
+    if (!customer?.defaultAddress) return null;
+    const addr = customer.defaultAddress;
     return {
-      label: 'Primary Residence',
-      line: 'Suite 402, Imperial Heights, Worli, Mumbai - 400018',
+      label: addr.label || 'Default Address',
+      line: `${addr.address}${addr.landmark ? `, ${addr.landmark}` : ''}, ${addr.city} - ${addr.postalCode}`,
     };
   }, [customer]);
 
-  // Product FAQs with fallback support
+  // Product Care Instructions, FAQs & Specifications
+  const carePoints = useMemo(() => {
+    if (!product) return [];
+    return normalizeCarePoints(product.careInstructions, product.care).filter(
+      (pt) => pt.title || pt.description
+    );
+  }, [product]);
+
   const productFaqs = useMemo(() => {
-    if (Array.isArray(product.faqs)) return product.faqs;
-    return [
-      {
-        q: 'How does the sizing run for this piece?',
-        a: 'It is tailored for a clean, true-to-size silhouette. Choose your regular size, or refer to the Size Chart above for exact chest and length measurements.',
-      },
-      {
-        q: 'What is the fabric care and washing procedure?',
-        a: 'Machine wash cold on a delicate cycle with mild detergent or dry clean. Lay flat in shade to dry and steam lightly inside-out.',
-      },
-      {
-        q: 'How can I exchange or return if the fit is not right?',
-        a: 'We offer a 7-day complimentary doorstep exchange and return pickup across 19,000+ pincodes.',
-      },
-    ];
+    if (!Array.isArray(product?.faqs)) return [];
+    return product.faqs.filter((item) => item?.q || item?.a);
+  }, [product]);
+
+  const specRows = useMemo(() => {
+    if (!product) return [];
+    const rows = [];
+    if (product.category) rows.push({ label: 'Collection', value: product.category });
+    if (product.supplier) rows.push({ label: 'Supplier', value: product.supplier });
+    if (Array.isArray(product.sizes) && product.sizes.length > 0) {
+      rows.push({ label: 'Available Sizes', value: product.sizes.join(', ') });
+    }
+    if (Array.isArray(product.colors) && product.colors.length > 0) {
+      rows.push({
+        label: 'Available Colors',
+        value: product.colors.map((c) => getColorLabel(c)).join(', '),
+      });
+    }
+    rows.push({
+      label: 'Availability',
+      value: product.inStock ? 'In Stock' : 'Out of Stock',
+    });
+    return rows;
   }, [product]);
 
   useEffect(() => {
@@ -198,13 +299,24 @@ export default function ProductDetailPage() {
   };
 
   // Toggle Wishlist
-  const handleToggleWishlist = () => {
-    setIsWishlisted(!isWishlisted);
-    addToast(
-      'info',
-      !isWishlisted ? 'Saved to Wardrobe' : 'Removed from Wardrobe',
-      !isWishlisted ? `${product.title} added to your personal wishlist.` : 'Item removed.'
-    );
+  const handleToggleWishlist = async () => {
+    if (!customer) {
+      navigate('/login');
+      return;
+    }
+    if (!product?.id) return;
+    try {
+      const res = await toggleWishlistApi(product.id);
+      const nextState = Boolean(res?.data?.wishlisted);
+      setIsWishlisted(nextState);
+      addToast(
+        'info',
+        nextState ? 'Saved to Wardrobe' : 'Removed from Wardrobe',
+        nextState ? `${product.title} added to your personal wishlist.` : 'Item removed.'
+      );
+    } catch (err) {
+      addToast('error', 'Wishlist Error', err.message || 'Could not update wishlist.');
+    }
   };
 
   // Native OS Share Modal with Clipboard Fallback
@@ -244,14 +356,35 @@ export default function ProductDetailPage() {
     }
   };
 
-  // Related & Complete the Look Products
-  const relatedProducts = useMemo(() => {
-    return listedProducts.filter((p) => p.id !== product.id).slice(0, 4);
-  }, [listedProducts, product.id]);
-
+  // Complete the Look Products (derived from tag-matched related products)
   const completeLookProducts = useMemo(() => {
-    return listedProducts.filter((p) => p.id !== product.id && p.category !== product.category).slice(0, 2);
-  }, [listedProducts, product.id, product.category]);
+    if (!product) return [];
+    return relatedProducts
+      .filter((p) => p.category !== product.category)
+      .slice(0, 2);
+  }, [product, relatedProducts]);
+
+  if (loadingProduct) {
+    return (
+      <div className="cf-store-container cf-pdp-wrapper" style={{ padding: '4rem 1rem', textAlign: 'center', color: 'var(--cf-text-muted)' }}>
+        Loading product details...
+      </div>
+    );
+  }
+
+  if (!product) {
+    return (
+      <div className="cf-store-container cf-pdp-wrapper" style={{ padding: '3rem 1rem' }}>
+        <EmptyState
+          icon={ShoppingBag}
+          title="Product Not Found"
+          description="This item may have been archived or is currently unavailable."
+          actionLabel="Back to Shop"
+          onAction={() => navigate('/shop')}
+        />
+      </div>
+    );
+  }
 
   const discountPercent = product.originalPrice
     ? Math.round(((product.originalPrice - product.price) / product.originalPrice) * 100)
@@ -432,9 +565,11 @@ export default function ProductDetailPage() {
                 <span className="cf-pdp-discount-badge">{discountPercent}% OFF</span>
               </>
             )}
-            <span className={`cf-pdp-stock-pill ${isOutOfStock ? 'is-out' : 'is-low'}`}>
-              {isOutOfStock ? 'Out of Stock' : `Only ${stockCount} left`}
-            </span>
+            {(isOutOfStock || stockLabel) && (
+              <span className={`cf-pdp-stock-pill ${isOutOfStock ? 'is-out' : 'is-low'}`}>
+                {isOutOfStock ? 'Out of Stock' : stockLabel}
+              </span>
+            )}
           </div>
           <span className="cf-pdp-tax-notice">Inclusive of all taxes</span>
 
@@ -444,49 +579,51 @@ export default function ProductDetailPage() {
           <div className="cf-pdp-divider" />
 
           {/* Color Palette Selector */}
-          <div className="cf-pdp-selector-group">
-            <div className="cf-selector-label-row">
-              <span className="cf-selector-label">
-                Color Palette: <strong>{getColorLabel(selectedColor)}</strong>
-              </span>
-            </div>
-            <div className="cf-color-dots-row">
-              {product.colors.map((c, i) => {
-                const hex = normalizeColorHex(c);
-                return (
-                  <button
-                    key={i}
-                    type="button"
-                    className={`cf-color-dot ${normalizeColorHex(selectedColor) === hex ? 'is-selected' : ''}`}
-                    style={{ backgroundColor: hex }}
-                    onClick={() => {
-                      setSelectedColor(hex);
-                      const mappedImg = product.colorImages?.[hex];
-                      if (mappedImg) {
-                        const matchIdx = galleryImages.indexOf(mappedImg);
-                        if (matchIdx >= 0) setActiveImgIndex(matchIdx);
+          {colorsForSelectedSize.length > 0 && (
+            <div className="cf-pdp-selector-group">
+              <div className="cf-selector-label-row">
+                <span className="cf-selector-label">
+                  Color Palette: <strong>{getColorLabel(selectedColor || colorsForSelectedSize[0])}</strong>
+                </span>
+              </div>
+              <div className="cf-color-dots-row">
+                {colorsForSelectedSize.map((hex) => {
+                  const isNoColor = hex === NO_COLOR_VALUE;
+                  return (
+                    <button
+                      key={hex}
+                      type="button"
+                      className={`cf-color-dot ${normalizeColorHex(selectedColor) === hex ? 'is-selected' : ''}`}
+                      style={
+                        isNoColor
+                          ? {
+                            background:
+                              'repeating-linear-gradient(-45deg, var(--cf-bg-elevated), var(--cf-bg-elevated) 4px, var(--cf-border-subtle) 4px, var(--cf-border-subtle) 6px)',
+                          }
+                          : { backgroundColor: hex }
                       }
-                    }}
-                    title={getColorLabel(hex)}
-                  />
-                );
-              })}
+                      onClick={() => {
+                        setSelectedColor(hex);
+                        const mappedImg = product.colorImages?.[hex];
+                        if (mappedImg) {
+                          const matchIdx = galleryImages.indexOf(mappedImg);
+                          if (matchIdx >= 0) setActiveImgIndex(matchIdx);
+                        }
+                      }}
+                      title={getColorLabel(hex)}
+                    />
+                  );
+                })}
+              </div>
             </div>
-          </div>
+          )}
 
-          {/* Size Selector with Size Chart Link */}
+          {/* Size Selector */}
           <div className="cf-pdp-selector-group">
             <div className="cf-selector-label-row">
               <span className="cf-selector-label">
                 Select Size: <strong>{selectedSize}</strong>
               </span>
-              <button
-                type="button"
-                className="cf-size-guide-link"
-                onClick={() => setSizeModalOpen(true)}
-              >
-                <Ruler size={13} /> Size Chart &amp; Measurements
-              </button>
             </div>
             <div className="cf-size-chips-row">
               {product.sizes.map((sz) => (
@@ -516,8 +653,8 @@ export default function ProductDetailPage() {
               <span>{quantity}</span>
               <button
                 type="button"
-                disabled={isOutOfStock || quantity >= stockCount}
-                onClick={() => setQuantity((q) => Math.min(stockCount, q + 1))}
+                disabled={isOutOfStock || quantity >= maxSelectableQty}
+                onClick={() => setQuantity((q) => Math.min(maxSelectableQty, q + 1))}
                 aria-label="Increase quantity"
               >
                 <Plus size={14} />
@@ -570,34 +707,51 @@ export default function ProductDetailPage() {
 
       {/* 2B. Full-Width Additional Details, Instructions & FAQ Container */}
       <section className="cf-pdp-full-details-section">
-        <div className="cf-pdp-tabs-header">
-          <button
-            type="button"
-            className={`cf-pdp-tab-trigger ${activeTab === 'details' ? 'is-active' : ''}`}
-            onClick={() => setActiveTab('details')}
-          >
-            Additional Details
-          </button>
-          <button
-            type="button"
-            className={`cf-pdp-tab-trigger ${activeTab === 'instructions' ? 'is-active' : ''}`}
-            onClick={() => setActiveTab('instructions')}
-          >
-            Care Instructions
-          </button>
-          <button
-            type="button"
-            className={`cf-pdp-tab-trigger ${activeTab === 'faq' ? 'is-active' : ''}`}
-            onClick={() => setActiveTab('faq')}
-          >
-            FAQs
-          </button>
+        <div className="cf-pdp-tabs-bar-wrap">
+          <div className="cf-pdp-tabs-header" role="tablist" aria-label="Product information tabs">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'details'}
+              className={`cf-pdp-tab-trigger ${activeTab === 'details' ? 'is-active' : ''}`}
+              onClick={() => setActiveTab('details')}
+            >
+              <FileText size={15} />
+              <span>Additional Details</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'instructions'}
+              className={`cf-pdp-tab-trigger ${activeTab === 'instructions' ? 'is-active' : ''}`}
+              onClick={() => setActiveTab('instructions')}
+            >
+              <ShieldCheck size={15} />
+              <span>Care Instructions</span>
+              {carePoints.length > 0 && (
+                <span className="cf-pdp-tab-count">{carePoints.length}</span>
+              )}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'faq'}
+              className={`cf-pdp-tab-trigger ${activeTab === 'faq' ? 'is-active' : ''}`}
+              onClick={() => setActiveTab('faq')}
+            >
+              <HelpCircle size={15} />
+              <span>FAQs</span>
+              {productFaqs.length > 0 && (
+                <span className="cf-pdp-tab-count">{productFaqs.length}</span>
+              )}
+            </button>
+          </div>
         </div>
 
         <div className="cf-pdp-full-tab-body">
           {activeTab === 'details' && (
             <div className="cf-full-details-grid">
-              <div className="cf-full-desc-block">
+              <div className="cf-full-desc-block cf-pdp-detail-panel">
                 <h3 className="cf-full-block-title">Product Description</h3>
                 {stripHtmlTags(product.description) ? (
                   <div
@@ -612,53 +766,83 @@ export default function ProductDetailPage() {
                 )}
               </div>
 
-              <div className="cf-full-specs-block">
+              <div className="cf-full-specs-block cf-pdp-detail-panel">
                 <h3 className="cf-full-block-title">Specifications</h3>
-                <ul className="cf-spec-list">
-                  <li><span>Category:</span> {product.category || 'Menswear'}</li>
-                  <li>
-                    <span>Textile:</span>{' '}
-                    {product.specs?.textile || '100% Normandy Flax Linen & Long-Staple Combed Cotton'}
-                  </li>
-                  <li>
-                    <span>Weave Gauge:</span>{' '}
-                    {product.specs?.weave || '280 GSM Structured Luxury Drape'}
-                  </li>
-                  <li>
-                    <span>Cut &amp; Fit:</span>{' '}
-                    {product.specs?.fit || 'Tailored Modern Proportions'}
-                  </li>
-                </ul>
+                <div className="cf-pdp-spec-rows">
+                  {specRows.map((row) => (
+                    <div key={row.label} className="cf-pdp-spec-row">
+                      <span className="cf-pdp-spec-label">{row.label}</span>
+                      <span className="cf-pdp-spec-value">{row.value}</span>
+                    </div>
+                  ))}
+                  {Array.isArray(product.tags) && product.tags.length > 0 && (
+                    <div className="cf-pdp-spec-row">
+                      <span className="cf-pdp-spec-label">Tags</span>
+                      <div className="cf-pdp-spec-tags">
+                        {product.tags.map((tag) => (
+                          <span key={tag} className="cf-pdp-spec-tag">{tag}</span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
           )}
 
-          {activeTab === 'instructions' && (() => {
-            const carePoints = normalizeCarePoints(product.careInstructions, product.care);
-            return (
-              <div className="cf-full-instructions-block">
-                <h3 className="cf-full-block-title">Garment Care &amp; Handling Instructions</h3>
-                {carePoints.length === 0 ? (
-                  <div className="cf-pdp-fallback-box">
-                    <Info size={16} />
-                    <span>No care instructions added for this product yet.</span>
-                  </div>
-                ) : (
-                  <ul className="cf-spec-list">
-                    {carePoints.map((pt, idx) => (
-                      <li key={`${pt.title}-${idx}`}>
-                        <span>{pt.title}:</span> {pt.description}
-                      </li>
-                    ))}
-                  </ul>
-                )}
+          {activeTab === 'instructions' && (
+            <div className="cf-full-instructions-block">
+              <div className="cf-pdp-section-intro">
+                <div>
+                  <span className="cf-pdp-intro-eyebrow">Care Protocol</span>
+                  <h3 className="cf-full-block-title">Garment Care &amp; Handling Instructions</h3>
+                </div>
+                <p className="cf-pdp-intro-sub">
+                  Follow these handling guidelines to preserve fabric texture, fit, and finish.
+                </p>
               </div>
-            );
-          })()}
+              {carePoints.length === 0 ? (
+                <div className="cf-pdp-fallback-box">
+                  <Info size={16} />
+                  <span>No care instructions added for this product yet.</span>
+                </div>
+              ) : (
+                <div className="cf-pdp-care-grid">
+                  {carePoints.map((pt, idx) => {
+                    const CareIcon = getCareIcon(pt.title);
+                    return (
+                      <article key={`${pt.title}-${idx}`} className="cf-pdp-care-card">
+                        <div className="cf-pdp-care-card-top">
+                          <span className="cf-pdp-care-icon-box" aria-hidden="true">
+                            <CareIcon size={17} />
+                          </span>
+                          <span className="cf-pdp-care-step">
+                            Step {String(idx + 1).padStart(2, '0')}
+                          </span>
+                        </div>
+                        <h4 className="cf-pdp-care-title">{pt.title || 'Care Note'}</h4>
+                        {pt.description && (
+                          <p className="cf-pdp-care-desc">{pt.description}</p>
+                        )}
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
 
           {activeTab === 'faq' && (
             <div className="cf-full-faq-block">
-              <h3 className="cf-full-block-title">Frequently Asked Questions</h3>
+              <div className="cf-pdp-section-intro">
+                <div>
+                  <span className="cf-pdp-intro-eyebrow">Customer Guide</span>
+                  <h3 className="cf-full-block-title">Frequently Asked Questions</h3>
+                </div>
+                <p className="cf-pdp-intro-sub">
+                  Quick answers on sizing, material handling, and everyday wear.
+                </p>
+              </div>
               {productFaqs.length === 0 ? (
                 <div className="cf-pdp-fallback-box">
                   <HelpCircle size={16} />
@@ -674,11 +858,28 @@ export default function ProductDetailPage() {
                           type="button"
                           className="cf-pdp-faq-question"
                           onClick={() => setOpenFaqIndex(isOpen ? -1 : idx)}
+                          aria-expanded={isOpen}
                         >
-                          <span>{item.q}</span>
-                          <ChevronDown size={16} className="cf-faq-chevron" />
+                          <span className="cf-pdp-faq-q-wrap">
+                            <span className="cf-pdp-faq-num">
+                              {String(idx + 1).padStart(2, '0')}
+                            </span>
+                            <span>{item.q}</span>
+                          </span>
+                          <span className="cf-faq-icon-pill" aria-hidden="true">
+                            <ChevronDown size={16} className="cf-faq-chevron" />
+                          </span>
                         </button>
-                        {isOpen && <p className="cf-pdp-faq-answer">{item.a}</p>}
+                        <div
+                          className={`cf-pdp-faq-collapse ${isOpen ? 'is-open' : ''}`}
+                          aria-hidden={!isOpen}
+                        >
+                          <div className="cf-pdp-faq-collapse-inner">
+                            <div className="cf-pdp-faq-answer-wrap">
+                              <p className="cf-pdp-faq-answer">{item.a}</p>
+                            </div>
+                          </div>
+                        </div>
                       </div>
                     );
                   })}
@@ -690,45 +891,47 @@ export default function ProductDetailPage() {
       </section>
 
       {/* 3. Complete The Look / Curated Outfit Pairings */}
-      <section className="cf-pdp-complete-look-section">
-        <div className="cf-section-title-row">
-          <div>
-            <span className="cf-section-pretitle">Curated Styling</span>
-            <h2 className="cf-section-headline">Complete The Look</h2>
+      {completeLookProducts.length > 0 && (
+        <section className="cf-pdp-complete-look-section">
+          <div className="cf-section-title-row">
+            <div>
+              <span className="cf-section-pretitle">Curated Styling</span>
+              <h2 className="cf-section-headline">Complete The Look</h2>
+            </div>
+            <span className="cf-pdp-look-tag">Style Advice by CartFlow Atelier</span>
           </div>
-          <span className="cf-pdp-look-tag">Style Advice by CartFlow Atelier</span>
-        </div>
 
-        <div className="cf-pdp-pairing-grid">
-          {completeLookProducts.map((item) => (
-            <div key={item.id} className="cf-pdp-pairing-card">
-              <Link to={`/product/${item.id}`} className="cf-pairing-img-link">
-                <img src={item.imageUrl} alt={item.title} />
-              </Link>
-              <div className="cf-pairing-details">
-                <span className="cf-pairing-cat">{item.category}</span>
-                <Link to={`/product/${item.id}`} className="cf-pairing-title">
-                  {item.title}
+          <div className="cf-pdp-pairing-grid">
+            {completeLookProducts.map((item) => (
+              <div key={item.id} className="cf-pdp-pairing-card">
+                <Link to={`/product/${item.id}`} className="cf-pairing-img-link">
+                  <img src={item.imageUrl} alt={item.title} />
                 </Link>
-                <div className="cf-pairing-price-row">
-                  <span className="cf-pairing-price">₹{item.price.toLocaleString('en-IN')}</span>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    icon={ShoppingBag}
-                    onClick={() => {
-                      addToCart(item, 1, 'Standard');
-                      addToast('success', 'Added to Bag', `${item.title} added to your bag.`);
-                    }}
-                  >
-                    Quick Add
-                  </Button>
+                <div className="cf-pairing-details">
+                  <span className="cf-pairing-cat">{item.category}</span>
+                  <Link to={`/product/${item.id}`} className="cf-pairing-title">
+                    {item.title}
+                  </Link>
+                  <div className="cf-pairing-price-row">
+                    <span className="cf-pairing-price">₹{item.price.toLocaleString('en-IN')}</span>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      icon={ShoppingBag}
+                      onClick={() => {
+                        addToCart(item, 1, 'Standard');
+                        addToast('success', 'Added to Bag', `${item.title} added to your bag.`);
+                      }}
+                    >
+                      Quick Add
+                    </Button>
+                  </div>
                 </div>
               </div>
-            </div>
-          ))}
-        </div>
-      </section>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* 4. Client Reviews & Community Feedback Section */}
       <ProductReviews
@@ -751,77 +954,31 @@ export default function ProductDetailPage() {
           </Link>
         </div>
 
-        <div className="cf-products-compact-grid">
-          {relatedProducts.map((item) => (
-            <ProductCard
-              key={item.id}
-              product={item}
-              onQuickAdd={() => {
-                addToCart(item, 1, 'Standard');
-                addToast('success', 'Added to Shopping Bag', `${item.title} added.`);
-              }}
-            />
-          ))}
-        </div>
+        {!loadingRelated && relatedProducts.length === 0 ? (
+          <EmptyState
+            icon={ShoppingBag}
+            title="No Related Products Found"
+            description="No other products currently share matching tags with this item."
+            actionLabel="Browse All Drops"
+            onAction={() => navigate('/shop')}
+          />
+        ) : (
+          <div className="cf-products-compact-grid">
+            {relatedProducts.map((item) => (
+              <ProductCard
+                key={item.id}
+                product={item}
+                onQuickAdd={() => {
+                  addToCart(item, 1, 'Standard');
+                  addToast('success', 'Added to Shopping Bag', `${item.title} added.`);
+                }}
+              />
+            ))}
+          </div>
+        )}
       </section>
 
-      {/* 6. Interactive Size Chart & Measurement Modal */}
-      <Modal
-        isOpen={sizeModalOpen}
-        onClose={() => setSizeModalOpen(false)}
-        title="Size Guide & Tailored Measurements"
-        size="lg"
-      >
-        <div className="cf-size-modal-body">
-          <p className="cf-size-modal-desc">
-            All garments are engineered following modern architectural silhouettes. Measurements below reflect actual garment dimensions in inches.
-          </p>
-
-          <div className="cf-size-table-wrap">
-            <table className="cf-size-table">
-              <thead>
-                <tr>
-                  <th>Size</th>
-                  <th>Chest (in)</th>
-                  <th>Shoulder (in)</th>
-                  <th>Length (in)</th>
-                  <th>Sleeve (in)</th>
-                </tr>
-              </thead>
-                <tbody>
-                  {(Array.isArray(product.sizeChart) && product.sizeChart.length > 0
-                    ? product.sizeChart
-                    : [
-                        { size: 'S', chest: '38', shoulder: '17.5', length: '27.5', sleeve: '8.5' },
-                        { size: 'M', chest: '40', shoulder: '18.0', length: '28.5', sleeve: '9.0' },
-                        { size: 'L', chest: '42', shoulder: '18.5', length: '29.5', sleeve: '9.5' },
-                        { size: 'XL', chest: '44', shoulder: '19.0', length: '30.5', sleeve: '10.0' },
-                      ]
-                  ).map((row) => (
-                    <tr
-                      key={row.size}
-                      className={selectedSize === row.size ? 'is-selected' : ''}
-                    >
-                      <td><strong>{row.size}</strong></td>
-                      <td>{row.chest}</td>
-                      <td>{row.shoulder}</td>
-                      <td>{row.length}</td>
-                      <td>{row.sleeve}</td>
-                    </tr>
-                  ))}
-                </tbody>
-            </table>
-          </div>
-
-          <div className="cf-size-how-to">
-            <h5>How to Measure:</h5>
-            <p><strong>Chest:</strong> Measure across the fullest part of your chest, keeping tape comfortably horizontal under arms.</p>
-            <p><strong>Length:</strong> Measure from highest point of the shoulder seam down to the bottom hemline.</p>
-          </div>
-        </div>
-      </Modal>
-
-      {/* 7. Full-View Product Image Lightbox Modal */}
+      {/* 6. Full-View Product Image Lightbox Modal */}
       <Modal
         isOpen={fullViewOpen}
         onClose={() => setFullViewOpen(false)}

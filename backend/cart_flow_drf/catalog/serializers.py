@@ -123,7 +123,9 @@ class ProductListSerializer(serializers.ModelSerializer):
 
     def get_primary_image(self, obj):
         images = list(obj.images.all())
-        img = next((i for i in images if i.is_primary), None) or (images[0] if images else None)
+        img = next((i for i in images if i.is_primary), None) or (
+            images[0] if images else None
+        )
         if not img or not img.image:
             return None
         request = self.context.get("request")
@@ -145,6 +147,81 @@ class ProductDetailSerializer(ProductListSerializer):
             "faqs",
             "images",
             "updated_at",
+        ]
+
+
+class StorefrontVariantSerializer(serializers.ModelSerializer):
+    stock_status = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ProductVariant
+        fields = ["id", "color", "stock_status"]
+
+    def get_stock_status(self, obj):
+        if obj.qty <= 0:
+            return "Out of Stock"
+        if obj.qty <= 5:
+            return f"Only {obj.qty} left"
+        if obj.qty <= 15:
+            return "Limited Stock"
+        return "In Stock"
+
+
+class StorefrontSizeSerializer(serializers.ModelSerializer):
+    colors = StorefrontVariantSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = ProductSize
+        fields = ["id", "size", "is_default", "colors"]
+
+
+class StorefrontProductListSerializer(serializers.ModelSerializer):
+    catalog_name = serializers.CharField(
+        source="catalog.name", read_only=True, default=None
+    )
+    primary_image = serializers.SerializerMethodField()
+    in_stock = serializers.SerializerMethodField()
+    sizes = StorefrontSizeSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = Product
+        fields = [
+            "id",
+            "title",
+            "catalog_name",
+            "selling_price",
+            "mrp",
+            "short_description",
+            "primary_image",
+            "in_stock",
+            "sizes",
+        ]
+
+    def get_primary_image(self, obj):
+        images = list(obj.images.all())
+        img = next((i for i in images if i.is_primary), None) or (
+            images[0] if images else None
+        )
+        if not img or not img.image:
+            return None
+        request = self.context.get("request")
+        return request.build_absolute_uri(img.image.url) if request else img.image.url
+
+    def get_in_stock(self, obj):
+        return any(v.qty > 0 for s in obj.sizes.all() for v in s.colors.all())
+
+
+class StorefrontProductDetailSerializer(StorefrontProductListSerializer):
+    images = ProductImageSerializer(many=True, read_only=True)
+    care_instructions = ProductCareInstructionSerializer(many=True, read_only=True)
+    faqs = ProductFAQSerializer(many=True, read_only=True)
+
+    class Meta(StorefrontProductListSerializer.Meta):
+        fields = StorefrontProductListSerializer.Meta.fields + [
+            "description",
+            "care_instructions",
+            "faqs",
+            "images",
         ]
 
 
@@ -227,10 +304,36 @@ def _sync_product_sizes(product, sizes_data):
 
 
 ALLOWED_RICH_TAGS = {
-    "p", "br", "b", "strong", "i", "em", "u", "s", "strike",
-    "ul", "ol", "li", "h1", "h2", "h3", "h4", "blockquote", "a", "div", "span",
+    "p",
+    "br",
+    "b",
+    "strong",
+    "i",
+    "em",
+    "u",
+    "s",
+    "strike",
+    "ul",
+    "ol",
+    "li",
+    "h1",
+    "h2",
+    "h3",
+    "h4",
+    "blockquote",
+    "a",
+    "div",
+    "span",
 }
-STRIPPED_WITH_CONTENT_TAGS = {"script", "style", "iframe", "object", "embed", "svg", "noscript"}
+STRIPPED_WITH_CONTENT_TAGS = {
+    "script",
+    "style",
+    "iframe",
+    "object",
+    "embed",
+    "svg",
+    "noscript",
+}
 
 
 class _SafeHTMLSanitizer(HTMLParser):
@@ -248,11 +351,17 @@ class _SafeHTMLSanitizer(HTMLParser):
             return
         if t == "a":
             safe_href = next(
-                (v for k, v in attrs if k.lower() == "href" and re.match(r"^https?://", v.strip(), re.I)),
+                (
+                    v
+                    for k, v in attrs
+                    if k.lower() == "href" and re.match(r"^https?://", v.strip(), re.I)
+                ),
                 None,
             )
             if safe_href:
-                self.parts.append(f'<a href="{escape(safe_href, quote=True)}" rel="noopener noreferrer">')
+                self.parts.append(
+                    f'<a href="{escape(safe_href, quote=True)}" rel="noopener noreferrer">'
+                )
                 return
         self.parts.append(f"<{t}>")
 
@@ -365,15 +474,19 @@ class AdminProductWriteSerializer(serializers.ModelSerializer):
             ).delete()
         if primary_image_id is not None:
             ProductImage.objects.filter(product=instance).update(is_primary=False)
-            ProductImage.objects.filter(
-                product=instance, id=primary_image_id
-            ).update(is_primary=True)
+            ProductImage.objects.filter(product=instance, id=primary_image_id).update(
+                is_primary=True
+            )
         return instance
 
 
 class AdminInventoryVariantSerializer(serializers.ModelSerializer):
-    product_id = serializers.IntegerField(source="product_size.product.id", read_only=True)
-    product_title = serializers.CharField(source="product_size.product.title", read_only=True)
+    product_id = serializers.IntegerField(
+        source="product_size.product.id", read_only=True
+    )
+    product_title = serializers.CharField(
+        source="product_size.product.title", read_only=True
+    )
     catalog_name = serializers.CharField(
         source="product_size.product.catalog.name", read_only=True, default=None
     )

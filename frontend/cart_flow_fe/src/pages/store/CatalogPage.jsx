@@ -1,25 +1,46 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Search, X } from 'lucide-react';
 import { Input } from '../../components/ui';
-import { getActiveCatalogs, getListedStoreProducts } from '../../data/inventoryProducts';
+import { listStorefrontCatalogsApi } from '../../services/catalogApi';
 import './StorePages.css';
+
+const FALLBACK_CATALOG_IMG = '/placeholder-catalog.svg';
 
 export default function CatalogPage() {
   const [searchQuery, setSearchQuery] = useState('');
-  const catalogs = useMemo(() => {
-    const active = getActiveCatalogs();
-    const listed = getListedStoreProducts();
-    return active.map((cat) => {
-      const count = listed.filter(
-        (p) => String(p.category || '').toLowerCase() === cat.name.toLowerCase()
-      ).length;
-      return {
-        ...cat,
-        category: cat.name,
-        itemCount: `${count} ${count === 1 ? 'Piece' : 'Pieces'}`,
-      };
-    });
+  const [catalogs, setCatalogs] = useState([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    listStorefrontCatalogsApi({ page_size: 50 })
+      .then((res) => {
+        if (cancelled) return;
+        const rows = Array.isArray(res?.data) ? res.data : [];
+        setCatalogs(
+          rows.map((cat) => {
+            const count = Number(cat.product_count ?? 0);
+            return {
+              id: cat.id,
+              name: cat.name || '',
+              description: cat.description || '',
+              category: cat.name || '',
+              image: cat.banner_image || FALLBACK_CATALOG_IMG,
+              fallback: FALLBACK_CATALOG_IMG,
+              itemCount: `${count} ${count === 1 ? 'Piece' : 'Pieces'}`,
+            };
+          })
+        );
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const filteredCatalogs = useMemo(() => {
@@ -81,7 +102,7 @@ export default function CatalogPage() {
       </div>
 
       {/* Catalog Cards Grid (Only Catalog Cards - 5:6 Ratio) */}
-      {filteredCatalogs.length === 0 ? (
+      {!loading && filteredCatalogs.length === 0 ? (
         <div className="cf-shop-empty-state">
           <h3>No catalogs found</h3>
           <p>Try searching with a different keyword or view all catalogs.</p>

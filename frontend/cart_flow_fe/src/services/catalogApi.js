@@ -164,6 +164,13 @@ export function getStorefrontProductApi(id) {
   });
 }
 
+export function getRelatedStorefrontProductsApi(id) {
+  return apiRequest(`/store/products/${id}/related/`, {
+    method: 'GET',
+    authScope: null,
+  });
+}
+
 // --- Customer Wishlist ---
 export function listWishlistApi(params = {}) {
   return apiRequest(`/wishlist/${buildQuery(params)}`, {
@@ -199,12 +206,15 @@ export function mapStorefrontProduct(p) {
     (s.colors || []).forEach((c) => {
       const color = String(c.color || '').toLowerCase();
       if (color) colorSet.add(color);
+      const stockStatus = c.stock_status ?? (Number(c.qty || 0) > 0 ? 'In Stock' : 'Out of Stock');
       variants.push({
         id: c.id,
         key: `${s.size}__${color}`,
         size: s.size,
         color,
-        qty: Number(c.qty || 0),
+        stockStatus,
+        inStock: stockStatus !== 'Out of Stock',
+        qty: c.qty,
       });
     });
   });
@@ -212,7 +222,10 @@ export function mapStorefrontProduct(p) {
   const galleryImages = (p.images || []).map((img) => img.image).filter(Boolean);
   const price = Number(p.selling_price || 0);
   const originalPrice = Number(p.mrp || 0);
-  const stockCount = p.total_stock ?? variants.reduce((sum, v) => sum + v.qty, 0);
+  const inStock =
+    p.in_stock !== undefined
+      ? Boolean(p.in_stock)
+      : variants.some((v) => v.inStock);
 
   return {
     id: p.id,
@@ -224,8 +237,7 @@ export function mapStorefrontProduct(p) {
     originalPrice: originalPrice > price ? originalPrice : undefined,
     imageUrl: p.primary_image || galleryImages[0] || FALLBACK_STORE_IMG,
     galleryImages: galleryImages.length > 0 ? galleryImages : [p.primary_image || FALLBACK_STORE_IMG],
-    stockCount,
-    inStock: stockCount > 0,
+    inStock,
     tags: parsedTags,
     badge: parsedTags[0] || '',
     sizes: sizeSet,
@@ -242,6 +254,9 @@ export function mapStorefrontProduct(p) {
       q: f.question || '',
       a: f.answer || '',
     })),
+    relatedProducts: Array.isArray(p.related_products)
+      ? p.related_products.map(mapStorefrontProduct).filter(Boolean)
+      : [],
     rating: Number(p.rating || 0),
     reviewCount: Number(p.review_count || 0),
   };

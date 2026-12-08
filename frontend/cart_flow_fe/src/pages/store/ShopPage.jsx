@@ -1,7 +1,10 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import { Search, Filter, X, Grid3X3, LayoutGrid, ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
-import { getActiveCatalogs, getListedStoreProducts } from '../../data/inventoryProducts';
+import {
+  listStorefrontProductsApi,
+  mapStorefrontProduct,
+} from '../../services/catalogApi';
 import { useCart } from '../../context/CartContext';
 import { Button, Input, Dropdown, ProductCard } from '../../components/ui';
 import './StorePages.css';
@@ -23,18 +26,41 @@ export default function ShopPage() {
   const [addedItemNotice, setAddedItemNotice] = useState(null);
 
   const { addToCart } = useCart();
-  const storeProducts = useMemo(() => getListedStoreProducts(), []);
+  const [storeProducts, setStoreProducts] = useState([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    listStorefrontProductsApi({ page_size: 100 })
+      .then((prodRes) => {
+        if (cancelled) return;
+        const prodRows = Array.isArray(prodRes?.data) ? prodRes.data : [];
+        setStoreProducts(prodRows.map(mapStorefrontProduct).filter(Boolean));
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const catalogPills = useMemo(() => {
-    const activeCats = getActiveCatalogs();
+    const countsByCat = new Map();
+    storeProducts.forEach((p) => {
+      const catName = p.category || 'Collection';
+      const existing = countsByCat.get(catName);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        countsByCat.set(catName, { id: p.catalogId || catName, name: catName, count: 1 });
+      }
+    });
     return [
       { id: 'all', name: 'All Drops', count: storeProducts.length },
-      ...activeCats.map((c) => ({
-        id: c.id,
-        name: c.name,
-        count: storeProducts.filter(
-          (p) => String(p.category || '').toLowerCase() === c.name.toLowerCase()
-        ).length,
-      })),
+      ...Array.from(countsByCat.values()),
     ];
   }, [storeProducts]);
 
@@ -69,7 +95,8 @@ export default function ShopPage() {
         (p) =>
           p.title.toLowerCase().includes(q) ||
           p.category.toLowerCase().includes(q) ||
-          p.description.toLowerCase().includes(q)
+          (p.shortDescription || '').toLowerCase().includes(q) ||
+          (p.description || '').toLowerCase().includes(q)
       );
     }
 
@@ -445,7 +472,7 @@ export default function ShopPage() {
       )}
 
       {/* Products Catalog Grid */}
-      {paginatedList.length === 0 ? (
+      {!loading && paginatedList.length === 0 ? (
         <div className="cf-shop-empty-state">
           <div className="cf-empty-icon-wrap">
             <Filter size={32} />
