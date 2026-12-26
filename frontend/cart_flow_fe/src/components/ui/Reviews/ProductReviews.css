@@ -607,25 +607,28 @@
 .cf-lightbox-modal-content {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 14px;
 }
 
 .cf-lightbox-image-box {
   position: relative;
   width: 100%;
-  max-height: 480px;
-  border-radius: var(--cf-radius-md);
+  height: 340px;
+  border-radius: var(--cf-radius-lg);
   overflow: hidden;
-  background-color: #0f172a;
+  background-color: var(--cf-bg-subtle);
+  border: 1px solid var(--cf-border-subtle);
   display: flex;
   align-items: center;
   justify-content: center;
+  padding: 12px;
 }
 
 .cf-lightbox-image-box img {
   max-width: 100%;
-  max-height: 480px;
+  max-height: 100%;
   object-fit: contain;
+  border-radius: var(--cf-radius-sm);
 }
 
 .cf-lightbox-nav-btn {
@@ -635,19 +638,20 @@
   width: 38px;
   height: 38px;
   border-radius: 50%;
-  background: rgba(15, 23, 42, 0.72);
-  color: #ffffff;
-  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--cf-text-main);
+  border: 1px solid var(--cf-border-subtle);
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.12);
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: background-color 0.2s ease, transform 0.2s ease;
+  transition: background-color 0.18s ease, transform 0.18s ease;
   z-index: 2;
 }
 
 .cf-lightbox-nav-btn:hover {
-  background: rgba(15, 23, 42, 0.92);
+  background: #ffffff;
   transform: translateY(-50%) scale(1.06);
 }
 
@@ -664,20 +668,22 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  flex-wrap: wrap;
+  overflow-x: auto;
+  padding: 2px 0;
 }
 
 .cf-lightbox-thumb-btn {
-  width: 56px;
-  height: 56px;
+  width: 54px;
+  height: 54px;
+  flex-shrink: 0;
   padding: 0;
   border-radius: var(--cf-radius-sm);
   overflow: hidden;
   border: 2px solid transparent;
-  background: var(--cf-bg-body);
+  background: var(--cf-bg-subtle);
   cursor: pointer;
-  opacity: 0.6;
-  transition: opacity 0.18s ease, border-color 0.18s ease;
+  opacity: 0.55;
+  transition: opacity 0.18s ease, border-color 0.18s ease, transform 0.18s ease;
 }
 
 .cf-lightbox-thumb-btn img {
@@ -694,19 +700,58 @@
 .cf-lightbox-thumb-btn.is-active {
   opacity: 1;
   border-color: var(--cf-accent-primary);
+  transform: scale(1.04);
+}
+
+.cf-lightbox-review-card {
+  background-color: var(--cf-bg-subtle);
+  border: 1px solid var(--cf-border-subtle);
+  border-radius: var(--cf-radius-md);
+  padding: 0.95rem 1.1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .cf-lightbox-meta-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 6px 4px 0;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.cf-lightbox-author {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.cf-lightbox-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background-color: var(--cf-accent-primary-tint);
+  color: var(--cf-accent-primary);
+  font-size: 0.78rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
 }
 
 .cf-lightbox-user {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
+}
+
+.cf-lightbox-name-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 .cf-lightbox-user strong {
@@ -714,8 +759,15 @@
   color: var(--cf-text-main);
 }
 
-.cf-lightbox-cap {
-  font-size: 0.78rem;
+.cf-lightbox-date {
+  font-size: 0.74rem;
+  color: var(--cf-text-dim);
+}
+
+.cf-lightbox-review-caption {
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.55;
   color: var(--cf-text-muted);
 }
 

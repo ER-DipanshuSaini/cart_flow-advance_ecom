@@ -1,4 +1,4 @@
-import { apiRequest } from './api';
+import { apiRequest, getStoredTokens } from './api';
 
 function buildQuery(params = {}) {
   const clean = Object.fromEntries(
@@ -169,6 +169,68 @@ export function getRelatedStorefrontProductsApi(id) {
     method: 'GET',
     authScope: null,
   });
+}
+
+// --- Storefront Product Reviews ---
+export function listProductReviewsApi(productId) {
+  const hasCustomerToken = Boolean(getStoredTokens('customer')?.access);
+  return apiRequest(`/store/products/${productId}/reviews/`, {
+    method: 'GET',
+    authScope: hasCustomerToken ? 'customer' : null,
+  });
+}
+
+export function submitProductReviewApi(productId, { rating, comment, images = [] }) {
+  const formData = new FormData();
+  formData.append('rating', String(rating));
+  formData.append('comment', comment || '');
+  images.forEach((img) => {
+    if (img?.file) {
+      formData.append('images', img.file);
+    }
+  });
+  return apiRequest(`/store/products/${productId}/reviews/`, {
+    method: 'POST',
+    body: formData,
+    isMultipart: true,
+    authScope: 'customer',
+  });
+}
+
+export function markReviewHelpfulApi(reviewId) {
+  return apiRequest(`/store/reviews/${reviewId}/helpful/`, {
+    method: 'POST',
+    authScope: 'customer',
+  });
+}
+
+export function mapProductReview(r) {
+  if (!r) return null;
+  const formattedDate = r.created_at
+    ? new Date(r.created_at).toLocaleDateString('en-US', {
+        month: 'short',
+        day: '2-digit',
+        year: 'numeric',
+      })
+    : 'Recent';
+  return {
+    id: r.id,
+    userId: r.user_id,
+    userName: r.user_name || 'Verified Buyer',
+    avatar: r.avatar || 'V',
+    rating: Number(r.rating || 0),
+    comment: r.comment || '',
+    date: formattedDate,
+    createdAt: r.created_at || '',
+    verifiedBuyer: Boolean(r.verified_buyer),
+    helpfulCount: Number(r.helpful_count || 0),
+    helpfulByMe: Boolean(r.helpful_by_me),
+    isOwn: Boolean(r.is_own),
+    images: (r.images || []).map((img) => ({
+      id: img.id,
+      url: img.url,
+    })),
+  };
 }
 
 // --- Customer Wishlist ---

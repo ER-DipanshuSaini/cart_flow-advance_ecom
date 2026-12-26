@@ -940,6 +940,17 @@ export default function ProductDetailPage() {
         baseRating={product.rating}
         baseReviewCount={product.reviewCount}
         selectedSize={selectedSize}
+        onSummaryChange={(summary) => {
+          setProduct((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  rating: Number(summary?.average_rating ?? prev.rating ?? 0),
+                  reviewCount: Number(summary?.total_count ?? prev.reviewCount ?? 0),
+                }
+              : prev
+          );
+        }}
       />
 
       {/* 5. You May Also Like (Related Drops Grid) */}

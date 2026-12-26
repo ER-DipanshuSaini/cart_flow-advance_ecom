@@ -3,6 +3,7 @@ from html.parser import HTMLParser
 import re
 
 from django.db import transaction
+from django.db.models import Avg, Count
 from rest_framework import serializers
 
 from .models import (
@@ -11,6 +12,8 @@ from .models import (
     ProductCareInstruction,
     ProductFAQ,
     ProductImage,
+    ProductReview,
+    ProductReviewImage,
     ProductSize,
     ProductVariant,
     Supplier,
@@ -181,6 +184,8 @@ class StorefrontProductListSerializer(serializers.ModelSerializer):
     )
     primary_image = serializers.SerializerMethodField()
     in_stock = serializers.SerializerMethodField()
+    rating = serializers.SerializerMethodField()
+    review_count = serializers.SerializerMethodField()
     sizes = StorefrontSizeSerializer(many=True, read_only=True)
 
     class Meta:
@@ -194,6 +199,8 @@ class StorefrontProductListSerializer(serializers.ModelSerializer):
             "short_description",
             "primary_image",
             "in_stock",
+            "rating",
+            "review_count",
             "sizes",
         ]
 
@@ -209,6 +216,121 @@ class StorefrontProductListSerializer(serializers.ModelSerializer):
 
     def get_in_stock(self, obj):
         return any(v.qty > 0 for s in obj.sizes.all() for v in s.colors.all())
+
+    def get_rating(self, obj):
+        if hasattr(obj, "avg_rating"):
+            return round(float(obj.avg_rating or 0), 1)
+        agg = obj.reviews.aggregate(avg=Avg("rating"))
+        return round(float(agg["avg"] or 0), 1)
+
+    def get_review_count(self, obj):
+        if hasattr(obj, "annotated_review_count"):
+            return int(obj.annotated_review_count or 0)
+        return obj.reviews.count()
+
+
+class ProductReviewImageSerializer(serializers.ModelSerializer):
+    url = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ProductReviewImage
+        fields = ["id", "url"]
+
+    def get_url(self, obj):
+        if not obj.image:
+            return None
+        request = self.context.get("request")
+        return request.build_absolute_uri(obj.image.url) if request else obj.image.url
+
+
+class ProductReviewSerializer(serializers.ModelSerializer):
+    user_id = serializers.IntegerField(source="user.id", read_only=True)
+    user_name = serializers.SerializerMethodField()
+    avatar = serializers.SerializerMethodField()
+    verified_buyer = serializers.SerializerMethodField()
+    helpful_count = serializers.SerializerMethodField()
+    helpful_by_me = serializers.SerializerMethodField()
+    is_own = serializers.SerializerMethodField()
+    images = ProductReviewImageSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = ProductReview
+        fields = [
+            "id",
+            "user_id",
+            "user_name",
+            "avatar",
+            "rating",
+            "comment",
+            "verified_buyer",
+            "helpful_count",
+            "helpful_by_me",
+            "is_own",
+            "created_at",
+            "images",
+        ]
+
+    def _display_name(self, obj):
+        full = f"{obj.user.first_name} {obj.user.last_name}".strip()
+        return full or obj.user.email.split("@")[0]
+
+    def get_user_name(self, obj):
+        return self._display_name(obj)
+
+    def get_avatar(self, obj):
+        parts = [p for p in self._display_name(obj).split() if p]
+        if not parts:
+            return "U"
+        return (parts[0][0] + (parts[1][0] if len(parts) > 1 else "")).upper()
+
+    def get_verified_buyer(self, obj):
+        return True
+
+    def get_helpful_count(self, obj):
+        if hasattr(obj, "annotated_helpful_count"):
+            return int(obj.annotated_helpful_count or 0)
+        return obj.helpful_votes.count()
+
+    def get_helpful_by_me(self, obj):
+        request = self.context.get("request")
+        if not request or not request.user or not request.user.is_authenticated:
+            return False
+        return any(v.user_id == request.user.id for v in obj.helpful_votes.all())
+
+    def get_is_own(self, obj):
+        request = self.context.get("request")
+        if not request or not request.user or not request.user.is_authenticated:
+            return False
+        return obj.user_id == request.user.id
+
+
+def build_review_summary(reviews):
+    """Build rating summary stats from an iterable of ProductReview objects."""
+    review_list = list(reviews)
+    total = len(review_list)
+    counts = {str(s): 0 for s in range(1, 6)}
+    if total == 0:
+        return {
+            "average_rating": 0.0,
+            "total_count": 0,
+            "counts": counts,
+            "percents": {str(s): 0 for s in range(1, 6)},
+        }
+
+    total_sum = 0.0
+    for rev in review_list:
+        val = float(rev.rating)
+        total_sum += val
+        bucket = min(5, max(1, round(val)))
+        counts[str(bucket)] += 1
+
+    percents = {str(s): round((counts[str(s)] / total) * 100) for s in range(1, 6)}
+    return {
+        "average_rating": round(total_sum / total, 1),
+        "total_count": total,
+        "counts": counts,
+        "percents": percents,
+    }
 
 
 class StorefrontProductDetailSerializer(StorefrontProductListSerializer):

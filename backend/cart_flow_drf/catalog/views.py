@@ -1,12 +1,25 @@
-from django.db.models import Count, Q
+from decimal import Decimal, InvalidOperation
+
+from django.db import transaction
+from django.db.models import Avg, Count, Q
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import AllowAny
 
 from accounts.permissions import IsActiveAdminUser, IsActiveCustomer
-from config.responses import api_success
+from config.responses import api_error, api_success
+from orders.models import Order, OrderItem
 
-from .models import Catalog, Product, ProductVariant, Supplier, WishlistItem
+from .models import (
+    Catalog,
+    Product,
+    ProductReview,
+    ProductReviewHelpful,
+    ProductReviewImage,
+    ProductVariant,
+    Supplier,
+    WishlistItem,
+)
 from .serializers import (
     AdminCatalogDetailSerializer,
     AdminInventoryVariantSerializer,
@@ -15,10 +28,12 @@ from .serializers import (
     ProductDetailSerializer,
     ProductImageSerializer,
     ProductListSerializer,
+    ProductReviewSerializer,
     StorefrontProductDetailSerializer,
     StorefrontProductListSerializer,
     SupplierSerializer,
     WishlistItemSerializer,
+    build_review_summary,
 )
 
 IsCatalogAdmin = IsActiveAdminUser
@@ -46,6 +61,17 @@ def _parse_tags(raw_tags):
     return set()
 
 
+def _has_purchased_product(user, product):
+    """Return True if the authenticated user has a non-cancelled order for this product."""
+    if not user or not user.is_authenticated:
+        return False
+    return (
+        OrderItem.objects.filter(order__user=user, product=product)
+        .exclude(order__status=Order.Status.CANCELLED)
+        .exists()
+    )
+
+
 class StorefrontProductViewSet(viewsets.ReadOnlyModelViewSet):
     permission_classes = [AllowAny]
 
@@ -60,6 +86,10 @@ class StorefrontProductViewSet(viewsets.ReadOnlyModelViewSet):
             .filter(Q(catalog__isnull=True) | Q(catalog__status=Catalog.Status.ACTIVE))
             .select_related("catalog", "supplier")
             .prefetch_related("sizes__colors", "images", "care_instructions", "faqs")
+            .annotate(
+                avg_rating=Avg("reviews__rating"),
+                annotated_review_count=Count("reviews", distinct=True),
+            )
         )
         catalog_id = self.request.query_params.get("catalog")
         search = self.request.query_params.get("search", "").strip()
@@ -98,6 +128,116 @@ class StorefrontProductViewSet(viewsets.ReadOnlyModelViewSet):
             related_products, many=True, context=self.get_serializer_context()
         )
         return api_success(data=serializer.data)
+
+    @action(detail=True, methods=["get", "post"], url_path="reviews")
+    def reviews(self, request, pk=None):
+        product = self.get_object()
+        if request.method == "GET":
+            reviews_qs = (
+                ProductReview.objects.filter(product=product)
+                .select_related("user")
+                .prefetch_related("images", "helpful_votes")
+                .annotate(annotated_helpful_count=Count("helpful_votes", distinct=True))
+            )
+            has_purchased = _has_purchased_product(request.user, product)
+            has_reviewed = (
+                request.user.is_authenticated
+                and ProductReview.objects.filter(product=product, user=request.user).exists()
+            )
+            return api_success(
+                data={
+                    "reviews": ProductReviewSerializer(
+                        reviews_qs, many=True, context=self.get_serializer_context()
+                    ).data,
+                    "summary": build_review_summary(reviews_qs),
+                    "can_write_review": bool(has_purchased and not has_reviewed),
+                    "has_purchased": has_purchased,
+                    "has_reviewed": has_reviewed,
+                }
+            )
+
+        if not IsActiveCustomer().has_permission(request, self):
+            return api_error(
+                "Please sign in with an active customer account to submit a review.",
+                status_code=status.HTTP_403_FORBIDDEN,
+            )
+
+        if not _has_purchased_product(request.user, product):
+            return api_error(
+                "Only verified buyers who purchased this product can write a review.",
+                status_code=status.HTTP_403_FORBIDDEN,
+            )
+
+        if ProductReview.objects.filter(product=product, user=request.user).exists():
+            return api_error(
+                "You have already submitted a review for this product.",
+                status_code=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            rating_val = Decimal(str(request.data.get("rating", "")))
+        except (InvalidOperation, ValueError, TypeError):
+            return api_error("Please provide a valid rating between 0.5 and 5.0.")
+
+        if rating_val < Decimal("0.5") or rating_val > Decimal("5.0") or (rating_val * 2) % 1 != 0:
+            return api_error("Rating must be between 0.5 and 5.0 in 0.5 increments.")
+
+        comment = str(request.data.get("comment") or "").strip()[:600]
+        uploaded_images = request.FILES.getlist("images")
+        if len(uploaded_images) > 4:
+            return api_error("You can attach a maximum of 4 images.")
+
+        with transaction.atomic():
+            review = ProductReview.objects.create(
+                product=product,
+                user=request.user,
+                rating=rating_val,
+                comment=comment,
+            )
+            for img_file in uploaded_images:
+                ProductReviewImage.objects.create(
+                    review=review,
+                    image=img_file,
+                )
+
+        reviews_qs = (
+            ProductReview.objects.filter(product=product)
+            .select_related("user")
+            .prefetch_related("images", "helpful_votes")
+            .annotate(annotated_helpful_count=Count("helpful_votes", distinct=True))
+        )
+        created_review = reviews_qs.get(pk=review.pk)
+        return api_success(
+            data={
+                "review": ProductReviewSerializer(
+                    created_review, context=self.get_serializer_context()
+                ).data,
+                "summary": build_review_summary(reviews_qs),
+                "can_write_review": False,
+                "has_purchased": True,
+                "has_reviewed": True,
+            },
+            message="Review submitted successfully.",
+            status_code=status.HTTP_201_CREATED,
+        )
+
+
+class StorefrontReviewViewSet(viewsets.GenericViewSet):
+    permission_classes = [IsActiveCustomer]
+    queryset = ProductReview.objects.all()
+
+    @action(detail=True, methods=["post"])
+    def helpful(self, request, pk=None):
+        review = self.get_object()
+        ProductReviewHelpful.objects.get_or_create(review=review, user=request.user)
+        return api_success(
+            data={
+                "id": review.id,
+                "helpful_count": review.helpful_votes.count(),
+                "helpful_by_me": True,
+            },
+            message="Marked as helpful.",
+        )
 
 
 class WishlistViewSet(viewsets.ModelViewSet):

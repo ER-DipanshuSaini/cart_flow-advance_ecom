@@ -88,8 +88,9 @@ async function executeApiRequest(
   endpoint,
   { method = 'GET', body, authScope = 'customer', isMultipart = false, _retried = false } = {}
 ) {
+  const multipart = isMultipart || (typeof FormData !== 'undefined' && body instanceof FormData);
   const headers = {};
-  if (!isMultipart && body !== undefined) {
+  if (!multipart && body !== undefined) {
     headers['Content-Type'] = 'application/json';
   }
 
@@ -106,7 +107,7 @@ async function executeApiRequest(
     body:
       body === undefined
         ? undefined
-        : isMultipart
+        : multipart
           ? body
           : JSON.stringify(body),
   });

@@ -28,7 +28,7 @@ import {
 import { useLocalStorageState } from '../../hooks/useLocalStorageState';
 import { useToasts } from '../../hooks/useToasts';
 import { Button, ToastContainer } from '../../components/ui';
-import { INITIAL_MOCK_REVIEWS } from '../../components/ui/Reviews/ProductReviews';
+import { submitProductReviewApi } from '../../services/catalogApi';
 import OrdersTab from './components/OrdersTab';
 import WishlistTab from './components/WishlistTab';
 import TicketsTab from './components/TicketsTab';
@@ -335,9 +335,18 @@ export default function CustomerDashboard() {
   const getItemReview = (orderId, productId) =>
     reviews.find((r) => r.orderId === orderId && r.productId === productId) || null;
 
-  const handleSubmitReview = ({ rating, comment, images }) => {
+  const handleSubmitReview = async ({ rating, comment, images }) => {
     const productId = reviewModal.item?.id;
     const customerName = customer?.name || 'Verified Buyer';
+    if (productId) {
+      try {
+        await submitProductReviewApi(productId, { rating, comment, images });
+      } catch (err) {
+        addToast('error', 'Review Error', err?.message || 'Could not submit review.');
+        return;
+      }
+    }
+
     const newReview = {
       id: `rev-${Date.now()}`,
       orderId: reviewModal.orderId,
@@ -350,23 +359,11 @@ export default function CustomerDashboard() {
       comment,
       images: images || [],
       verifiedBuyer: true,
-      helpfulCount: 1,
+      helpfulCount: 0,
       date: 'Just now',
     };
 
-    // Track reviewed order items & sync with ProductReviews storage for that product
     setReviews((prev) => [newReview, ...prev]);
-    if (productId) {
-      try {
-        const key = `cf_reviews_p_${productId}`;
-        const savedRaw = localStorage.getItem(key);
-        const existing = savedRaw ? JSON.parse(savedRaw) : INITIAL_MOCK_REVIEWS;
-        localStorage.setItem(key, JSON.stringify([newReview, ...existing]));
-      } catch {
-        // Ignore storage errors
-      }
-    }
-
     setReviewModal({ open: false, orderId: '', item: null });
     addToast('success', 'Review Submitted', 'Thank you! Your review is now live on the product page.');
   };

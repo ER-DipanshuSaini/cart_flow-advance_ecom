@@ -209,3 +209,58 @@ class WishlistItem(models.Model):
 
     def __str__(self):
         return f"{self.user.email} -> {self.product.title}"
+
+
+class ProductReview(models.Model):
+    """Customer rating & review for a product."""
+
+    product = models.ForeignKey(
+        Product, on_delete=models.CASCADE, related_name="reviews"
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="product_reviews",
+    )
+    rating = models.DecimalField(max_digits=2, decimal_places=1)
+    comment = models.TextField(blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        unique_together = ("product", "user")
+
+    def __str__(self):
+        return f"{self.product.title} - {self.user.email} ({self.rating})"
+
+
+class ProductReviewImage(models.Model):
+    """Images attached to a customer review (max 4)."""
+
+    review = models.ForeignKey(
+        ProductReview, on_delete=models.CASCADE, related_name="images"
+    )
+    image = models.ImageField(upload_to="reviews/")
+
+    def __str__(self):
+        return f"ReviewImage #{self.pk} for Review #{self.review_id}"
+
+
+class ProductReviewHelpful(models.Model):
+    """Tracks helpful votes on a product review."""
+
+    review = models.ForeignKey(
+        ProductReview, on_delete=models.CASCADE, related_name="helpful_votes"
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="review_helpful_votes",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ("review", "user")
+
+    def __str__(self):
+        return f"{self.user.email} helpful on Review #{self.review_id}"

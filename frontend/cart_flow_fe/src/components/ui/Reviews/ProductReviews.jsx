@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Star,
   ThumbsUp,
@@ -12,122 +12,16 @@ import {
   Maximize2
 } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
+import {
+  listProductReviewsApi,
+  mapProductReview,
+  markReviewHelpfulApi,
+  submitProductReviewApi,
+} from '../../../services/catalogApi';
 import Button from '../Button/Button';
 import Modal from '../Modal/Modal';
 import WriteReviewModal from './WriteReviewModal';
 import './ProductReviews.css';
-
-// Default Realistic Verified Reviews
-export const INITIAL_MOCK_REVIEWS = [
-  {
-    id: 'rev-101',
-    userName: 'Armaan Khanna',
-    avatar: 'AK',
-    rating: 5,
-    comment:
-      'The fabric weight and tactile texture surpassed every expectation. The collar sits perfectly flush under a tailored blazer without curling. True architectural tailoring. Easily rivals garments triple the price.',
-    date: 'Nov 20, 2026',
-    verifiedBuyer: true,
-    helpfulCount: 24,
-    images: [
-      {
-        url: 'https://images.unsplash.com/photo-1617137984095-74e4e5e3613f?auto=format&fit=crop&w=800&q=80',
-        caption: 'Collar & shoulder drape',
-      },
-      {
-        url: 'https://images.unsplash.com/photo-1598033129183-c4f50c736f10?auto=format&fit=crop&w=800&q=80',
-        caption: 'Texture under natural daylight',
-      },
-    ],
-  },
-  {
-    id: 'rev-102',
-    userName: 'Rohit Singhal',
-    avatar: 'RS',
-    rating: 4.5,
-    comment:
-      'Delivered within 36 hours. The breathability in warm weather is unmatched compared to ordinary high-street cotton. Natural flax drape feels substantial yet featherlight. Will definitely order the other colorways.',
-    date: 'Nov 17, 2026',
-    verifiedBuyer: true,
-    helpfulCount: 18,
-    images: [
-      {
-        url: 'https://images.unsplash.com/photo-1489987707025-afc232f7ea0f?auto=format&fit=crop&w=800&q=80',
-        caption: 'Mother-of-pearl Troca shell buttons',
-      },
-    ],
-  },
-  {
-    id: 'rev-103',
-    userName: 'Devansh Parekh',
-    avatar: 'DP',
-    rating: 3.5,
-    comment:
-      'Solid structured weave. Mother-of-pearl buttons are authentic Troca shell. If you prefer an ultra-sculpted Italian fit, size down, but standard size gives a relaxed modern resort aesthetic.',
-    date: 'Nov 12, 2026',
-    verifiedBuyer: true,
-    helpfulCount: 11,
-    images: [],
-  },
-  {
-    id: 'rev-104',
-    userName: 'Siddharth Varma',
-    avatar: 'SV',
-    rating: 5,
-    comment:
-      'The French seams and blind hem finishing are master atelier grade. Holds its shape flawlessly after hand washing in cold water. Packaged in a signature linen dust garment pouch.',
-    date: 'Nov 08, 2026',
-    verifiedBuyer: true,
-    helpfulCount: 9,
-    images: [
-      {
-        url: 'https://images.unsplash.com/photo-1521572267360-ee0c2909d518?auto=format&fit=crop&w=800&q=80',
-        caption: 'Clean knitwear stitch close-up',
-      },
-    ],
-  },
-  {
-    id: 'rev-105',
-    userName: 'Kabir Malhotra',
-    avatar: 'KM',
-    rating: 4,
-    comment:
-      'Wore this to an evening cocktail preview in Goa. Countless compliments. Fabric catches subtle ambient light without any synthetic sheen.',
-    date: 'Oct 30, 2026',
-    verifiedBuyer: true,
-    helpfulCount: 7,
-    images: [],
-  },
-  {
-    id: 'rev-106',
-    userName: 'Vikrant Deshmukh',
-    avatar: 'VD',
-    rating: 3,
-    comment:
-      'The flax linen tends to wrinkle during transit, which is expected of 100% natural fibers. Once steamed, it looks immaculate. Sleeve length is 0.5 inch longer than standard.',
-    date: 'Oct 22, 2026',
-    verifiedBuyer: true,
-    helpfulCount: 5,
-    images: [],
-  },
-  {
-    id: 'rev-107',
-    userName: 'Nikhil Mehta',
-    avatar: 'NM',
-    rating: 5,
-    comment:
-      'Minimalist detailing, zero gaudy logos, impeccable silhouette. Snitch and Zara cannot match this textile density.',
-    date: 'Oct 15, 2026',
-    verifiedBuyer: true,
-    helpfulCount: 14,
-    images: [
-      {
-        url: 'https://images.unsplash.com/photo-1576566588028-4147f3842f27?auto=format&fit=crop&w=800&q=80',
-        caption: 'Worn with tailored cream trousers',
-      },
-    ],
-  },
-];
 
 // Reusable 5-Star Visual Renderer with 0.5 Half-Star Support
 export function StarRatingDisplay({ rating = 0, size = 15 }) {
@@ -166,45 +60,21 @@ export function StarRatingDisplay({ rating = 0, size = 15 }) {
 }
 
 export default function ProductReviews({
-  productId = 1,
-  productTitle = 'Garment',
-  baseRating = 4.9,
-  baseReviewCount = 88,
+  productId,
+  productTitle = 'Product',
+  baseRating = 0,
+  baseReviewCount = 0,
+  onSummaryChange,
 }) {
+  const navigate = useNavigate();
   const { customer } = useAuth();
 
-  // Storage keys per product
-  const storageKey = `cf_reviews_p_${productId}`;
-  const verifiedStorageKey = `cf_verified_buyer_${productId}_${customer?.id || 'guest'}`;
-
-  // State: Reviews List
-  const [reviews, setReviews] = useState(() => {
-    try {
-      const saved = localStorage.getItem(storageKey);
-      if (saved) return JSON.parse(saved);
-    } catch {
-      // fallback
-    }
-    return INITIAL_MOCK_REVIEWS;
-  });
-
-  // State: Verified Purchase Status (Button only visible to verified buyers)
-  const [hasPurchased] = useState(() => {
-    try {
-      const saved = localStorage.getItem(verifiedStorageKey);
-      if (saved !== null) return JSON.parse(saved);
-      // Default: logged in customer is verified for product 1 & 2
-      if (customer && (productId === 1 || productId === 2)) return true;
-    } catch {
-      // fallback
-    }
-    return false;
-  });
-
-  const canWriteReview = Boolean(customer && hasPurchased);
-
-  // Helpful votes tracked in state
-  const [helpfulVoted, setHelpfulVoted] = useState({});
+  const [reviews, setReviews] = useState([]);
+  const [loadingReviews, setLoadingReviews] = useState(true);
+  const [canWriteReview, setCanWriteReview] = useState(false);
+  const [submittingReview, setSubmittingReview] = useState(false);
+  const [submitError, setSubmitError] = useState('');
+  const [helpfulBusyId, setHelpfulBusyId] = useState(null);
 
   // Filters & Pagination State
   const [searchParams] = useSearchParams();
@@ -215,7 +85,7 @@ export default function ProductReviews({
   const REVIEWS_PER_PAGE = 3;
 
   const isOwnReview = (rev) =>
-    Boolean(customer && (rev.userId ? rev.userId === customer.id : rev.userName === customer.name));
+    Boolean(rev.isOwn || (customer && rev.userId && rev.userId === customer.id));
 
   const ownReviewsCount = useMemo(
     () => reviews.filter((r) => isOwnReview(r)).length,
@@ -224,44 +94,108 @@ export default function ProductReviews({
 
   // Modals State
   const [writeModalOpen, setWriteModalOpen] = useState(false);
-  const [lightboxData, setLightboxData] = useState(null);
+  const [lightboxIndex, setLightboxIndex] = useState(null);
 
-  // Sync reviews to localStorage
+  const allReviewPhotos = useMemo(() => {
+    const items = [];
+    reviews.forEach((rev) => {
+      (rev.images || []).forEach((img) => {
+        if (!img?.url) return;
+        items.push({
+          url: img.url,
+          reviewId: rev.id,
+          reviewerName: rev.userName,
+          avatar: rev.avatar,
+          rating: rev.rating,
+          comment: rev.comment,
+          date: rev.date,
+          verifiedBuyer: rev.verifiedBuyer,
+        });
+      });
+    });
+    return items;
+  }, [reviews]);
+
+  const activeLightboxPhoto =
+    lightboxIndex !== null && allReviewPhotos[lightboxIndex]
+      ? allReviewPhotos[lightboxIndex]
+      : null;
+
+  // Fetch reviews from backend API
   useEffect(() => {
-    try {
-      localStorage.setItem(storageKey, JSON.stringify(reviews));
-    } catch {
-      // storage disabled
-    }
-  }, [reviews, storageKey]);
+    if (!productId) return;
+    let cancelled = false;
+    setLoadingReviews(true);
+    listProductReviewsApi(productId)
+      .then((res) => {
+        if (cancelled) return;
+        const payload = res?.data || {};
+        const rows = Array.isArray(payload.reviews) ? payload.reviews : [];
+        setReviews(rows.map(mapProductReview).filter(Boolean));
+        setCanWriteReview(Boolean(payload.can_write_review));
+        if (payload.summary) {
+          onSummaryChange?.(payload.summary);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setReviews([]);
+          setCanWriteReview(false);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingReviews(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [productId, customer?.id]);
 
   // Submit Review Handler (called by shared WriteReviewModal)
-  const handleSubmitReview = ({ rating, comment, images }) => {
-    const newRev = {
-      id: `rev-${Date.now()}`,
-      userId: customer?.id,
-      userName: customer?.name || 'Verified Buyer',
-      avatar: (customer?.name || 'V').charAt(0).toUpperCase(),
-      rating,
-      comment,
-      date: 'Just now',
-      verifiedBuyer: true,
-      helpfulCount: 1,
-      images: images || [],
-    };
-
-    setReviews((prev) => [newRev, ...prev]);
-    setWriteModalOpen(false);
-    setCurrentPage(1);
+  const handleSubmitReview = async ({ rating, comment, images }) => {
+    if (!productId || submittingReview) return;
+    setSubmittingReview(true);
+    setSubmitError('');
+    try {
+      const res = await submitProductReviewApi(productId, { rating, comment, images });
+      const created = mapProductReview(res?.data?.review);
+      if (created) {
+        setReviews((prev) => [created, ...prev]);
+      }
+      setCanWriteReview(false);
+      setWriteModalOpen(false);
+      setCurrentPage(1);
+      if (res?.data?.summary) {
+        onSummaryChange?.(res.data.summary);
+      }
+    } catch (err) {
+      setSubmitError(err?.message || 'Could not submit review. Please try again.');
+    } finally {
+      setSubmittingReview(false);
+    }
   };
 
   // Thumbs up / Helpful handler
-  const handleHelpfulClick = (reviewId) => {
-    if (helpfulVoted[reviewId]) return;
-    setHelpfulVoted((prev) => ({ ...prev, [reviewId]: true }));
-    setReviews((prev) =>
-      prev.map((r) => (r.id === reviewId ? { ...r, helpfulCount: r.helpfulCount + 1 } : r))
-    );
+  const handleHelpfulClick = async (review) => {
+    if (!customer) {
+      navigate('/login');
+      return;
+    }
+    if (review.helpfulByMe || helpfulBusyId === review.id) return;
+    setHelpfulBusyId(review.id);
+    try {
+      const res = await markReviewHelpfulApi(review.id);
+      const nextCount = Number(res?.data?.helpful_count ?? review.helpfulCount + 1);
+      setReviews((prev) =>
+        prev.map((r) =>
+          r.id === review.id ? { ...r, helpfulCount: nextCount, helpfulByMe: true } : r
+        )
+      );
+    } catch {
+      // keep existing state on transient failure
+    } finally {
+      setHelpfulBusyId(null);
+    }
   };
 
   // Calculate Rating Statistics
@@ -318,6 +252,9 @@ export default function ProductReviews({
       if (aOwn !== bOwn) return aOwn ? -1 : 1;
 
       if (sortBy === 'helpful') return b.helpfulCount - a.helpfulCount;
+      if (sortBy === 'recent') {
+        return new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime();
+      }
       if (sortBy === 'highest') return b.rating - a.rating;
       if (sortBy === 'lowest') return a.rating - b.rating;
       return 0;
@@ -508,7 +445,23 @@ export default function ProductReviews({
 
           {/* Reviews List */}
           <div className="cf-reviews-cards-stack">
-            {paginatedReviews.length === 0 ? (
+            {loadingReviews ? (
+              <div className="cf-reviews-empty">
+                <h4>Loading reviews...</h4>
+                <p>Fetching verified customer ratings for {productTitle}.</p>
+              </div>
+            ) : reviews.length === 0 ? (
+              <div className="cf-reviews-empty">
+                <AlertCircle size={32} />
+                <h4>No reviews yet</h4>
+                <p>Be the first verified buyer to share feedback on {productTitle}.</p>
+                {canWriteReview && (
+                  <Button variant="primary" size="sm" icon={Edit3} onClick={() => setWriteModalOpen(true)}>
+                    Write a Review
+                  </Button>
+                )}
+              </div>
+            ) : paginatedReviews.length === 0 ? (
               <div className="cf-reviews-empty">
                 <AlertCircle size={32} />
                 <h4>No reviews match this filter</h4>
@@ -565,17 +518,15 @@ export default function ProductReviews({
                           key={imgIdx}
                           type="button"
                           className="cf-review-individual-thumb"
-                          onClick={() =>
-                            setLightboxData({
-                              images: rev.images,
-                              activeIndex: imgIdx,
-                              reviewerName: rev.userName,
-                              rating: rev.rating,
-                            })
-                          }
-                          title={img.caption || 'Click to enlarge'}
+                          onClick={() => {
+                            const foundIdx = allReviewPhotos.findIndex(
+                              (p) => p.reviewId === rev.id && p.url === img.url
+                            );
+                            setLightboxIndex(foundIdx >= 0 ? foundIdx : 0);
+                          }}
+                          title="Click to preview review photo"
                         >
-                          <img src={img.url} alt={img.caption || 'Customer photo'} />
+                          <img src={img.url} alt={`${rev.userName} review`} />
                           <span className="cf-thumb-zoom-icon">
                             <Maximize2 size={13} />
                           </span>
@@ -588,13 +539,13 @@ export default function ProductReviews({
                   <div className="cf-review-footer">
                     <button
                       type="button"
-                      className={`cf-helpful-action-btn ${helpfulVoted[rev.id] ? 'is-voted' : ''}`}
-                      onClick={() => handleHelpfulClick(rev.id)}
-                      disabled={helpfulVoted[rev.id]}
+                      className={`cf-helpful-action-btn ${rev.helpfulByMe ? 'is-voted' : ''}`}
+                      onClick={() => handleHelpfulClick(rev)}
+                      disabled={rev.helpfulByMe || helpfulBusyId === rev.id}
                     >
-                      <ThumbsUp size={13} fill={helpfulVoted[rev.id] ? 'currentColor' : 'none'} />
+                      <ThumbsUp size={13} fill={rev.helpfulByMe ? 'currentColor' : 'none'} />
                       <span>
-                        {helpfulVoted[rev.id] ? 'Marked as Helpful' : 'Helpful'} ({rev.helpfulCount})
+                        {rev.helpfulByMe ? 'Marked as Helpful' : 'Helpful'} ({rev.helpfulCount})
                       </span>
                     </button>
                     <span className="cf-review-verified-text">
@@ -660,38 +611,36 @@ export default function ProductReviews({
         </div>
       </div>
 
-      {/* 3. Lightbox Modal for Individual Photos with Slider */}
+      {/* 3. Lightbox Modal for All Customer Review Photos + Review Caption */}
       <Modal
-        isOpen={Boolean(lightboxData)}
-        onClose={() => setLightboxData(null)}
+        isOpen={Boolean(activeLightboxPhoto)}
+        onClose={() => setLightboxIndex(null)}
         title={
-          lightboxData
-            ? `${lightboxData.images[lightboxData.activeIndex]?.caption || 'Customer Photo'} (${lightboxData.activeIndex + 1} / ${lightboxData.images.length})`
-            : 'Customer Photo Preview'
+          activeLightboxPhoto
+            ? `Customer Review Photos (${lightboxIndex + 1} / ${allReviewPhotos.length})`
+            : 'Customer Review Photos'
         }
-        maxWidth="680px"
+        maxWidth="740px"
       >
-        {lightboxData && (
+        {activeLightboxPhoto && (
           <div className="cf-lightbox-modal-content">
             <div className="cf-lightbox-image-box">
               <img
-                src={lightboxData.images[lightboxData.activeIndex]?.url}
-                alt={lightboxData.images[lightboxData.activeIndex]?.caption || 'Customer photo preview'}
+                src={activeLightboxPhoto.url}
+                alt={`Review by ${activeLightboxPhoto.reviewerName}`}
               />
 
-              {lightboxData.images.length > 1 && (
+              {allReviewPhotos.length > 1 && (
                 <>
                   <button
                     type="button"
                     className="cf-lightbox-nav-btn cf-lightbox-prev"
                     onClick={() =>
-                      setLightboxData((prev) => ({
-                        ...prev,
-                        activeIndex:
-                          (prev.activeIndex - 1 + prev.images.length) % prev.images.length,
-                      }))
+                      setLightboxIndex(
+                        (prev) => (prev - 1 + allReviewPhotos.length) % allReviewPhotos.length
+                      )
                     }
-                    aria-label="Previous image"
+                    aria-label="Previous photo"
                   >
                     <ChevronLeft size={20} />
                   </button>
@@ -700,12 +649,9 @@ export default function ProductReviews({
                     type="button"
                     className="cf-lightbox-nav-btn cf-lightbox-next"
                     onClick={() =>
-                      setLightboxData((prev) => ({
-                        ...prev,
-                        activeIndex: (prev.activeIndex + 1) % prev.images.length,
-                      }))
+                      setLightboxIndex((prev) => (prev + 1) % allReviewPhotos.length)
                     }
-                    aria-label="Next image"
+                    aria-label="Next photo"
                   >
                     <ChevronRight size={20} />
                   </button>
@@ -713,36 +659,51 @@ export default function ProductReviews({
               )}
             </div>
 
-            {lightboxData.images.length > 1 && (
+            {allReviewPhotos.length > 1 && (
               <div className="cf-lightbox-thumbs-strip">
-                {lightboxData.images.map((img, idx) => (
+                {allReviewPhotos.map((photo, idx) => (
                   <button
-                    key={idx}
+                    key={`${photo.reviewId}-${idx}`}
                     type="button"
-                    className={`cf-lightbox-thumb-btn ${idx === lightboxData.activeIndex ? 'is-active' : ''}`}
-                    onClick={() =>
-                      setLightboxData((prev) => ({ ...prev, activeIndex: idx }))
-                    }
+                    className={`cf-lightbox-thumb-btn ${idx === lightboxIndex ? 'is-active' : ''}`}
+                    onClick={() => setLightboxIndex(idx)}
+                    title={`Photo by ${photo.reviewerName}`}
                   >
-                    <img src={img.url} alt={img.caption || `Slide ${idx + 1}`} />
+                    <img src={photo.url} alt={`Review by ${photo.reviewerName}`} />
                   </button>
                 ))}
               </div>
             )}
 
-            <div className="cf-lightbox-meta-row">
-              <div className="cf-lightbox-user">
-                <strong>{lightboxData.reviewerName}</strong>
-                {lightboxData.images[lightboxData.activeIndex]?.caption && (
-                  <span className="cf-lightbox-cap">
-                    {lightboxData.images[lightboxData.activeIndex].caption}
+            <div className="cf-lightbox-review-card">
+              <div className="cf-lightbox-meta-row">
+                <div className="cf-lightbox-author">
+                  <span className="cf-lightbox-avatar">{activeLightboxPhoto.avatar}</span>
+                  <div className="cf-lightbox-user">
+                    <div className="cf-lightbox-name-line">
+                      <strong>{activeLightboxPhoto.reviewerName}</strong>
+                      {activeLightboxPhoto.verifiedBuyer && (
+                        <span className="cf-verified-buyer-pill">
+                          <Check size={10} strokeWidth={3} /> Verified Buyer
+                        </span>
+                      )}
+                    </div>
+                    <span className="cf-lightbox-date">{activeLightboxPhoto.date}</span>
+                  </div>
+                </div>
+                <div className="cf-review-card-stars-wrap">
+                  <StarRatingDisplay rating={activeLightboxPhoto.rating} size={14} />
+                  <span className="cf-review-rating-num">
+                    {Number(activeLightboxPhoto.rating).toFixed(1)}
                   </span>
-                )}
+                </div>
               </div>
-              <div className="cf-review-card-stars-wrap">
-                <StarRatingDisplay rating={lightboxData.rating} size={14} />
-                <span className="cf-review-rating-num">{Number(lightboxData.rating).toFixed(1)}</span>
-              </div>
+
+              {activeLightboxPhoto.comment && (
+                <p className="cf-lightbox-review-caption">
+                  “{activeLightboxPhoto.comment}”
+                </p>
+              )}
             </div>
           </div>
         )}
@@ -751,9 +712,14 @@ export default function ProductReviews({
       {/* 4. Shared Write a Review Modal */}
       <WriteReviewModal
         isOpen={writeModalOpen}
-        onClose={() => setWriteModalOpen(false)}
+        onClose={() => {
+          setWriteModalOpen(false);
+          setSubmitError('');
+        }}
         productTitle={productTitle}
         onSubmitReview={handleSubmitReview}
+        submitting={submittingReview}
+        submitError={submitError}
       />
     </section>
   );

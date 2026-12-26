@@ -8,12 +8,14 @@ from .views import (
     AdminSupplierViewSet,
     StorefrontCatalogViewSet,
     StorefrontProductViewSet,
+    StorefrontReviewViewSet,
     WishlistViewSet,
 )
 
 router = DefaultRouter()
 router.register("store/catalogs", StorefrontCatalogViewSet, basename="store-catalog")
 router.register("store/products", StorefrontProductViewSet, basename="store-product")
+router.register("store/reviews", StorefrontReviewViewSet, basename="store-review")
 router.register("wishlist", WishlistViewSet, basename="wishlist")
 router.register("admin/suppliers", AdminSupplierViewSet, basename="admin-supplier")
 router.register("admin/catalogs", AdminCatalogViewSet, basename="admin-catalog")

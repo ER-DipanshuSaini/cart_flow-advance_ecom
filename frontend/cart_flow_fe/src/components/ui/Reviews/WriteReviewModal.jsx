@@ -14,6 +14,8 @@ export default function WriteReviewModal({
   onClose,
   productTitle = 'Product',
   onSubmitReview,
+  submitting = false,
+  submitError = '',
 }) {
   const fileInputRef = useRef(null);
   const [formRating, setFormRating] = useState(5);
@@ -51,8 +53,9 @@ export default function WriteReviewModal({
         setFormUploadedImages((prev) => [
           ...prev,
           {
+            file,
             url: uploadEvent.target.result,
-            caption: file.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' '),
+            name: file.name,
           },
         ]);
       };
@@ -96,10 +99,10 @@ export default function WriteReviewModal({
       maxWidth="540px"
     >
       <form onSubmit={handleSubmit} className="cf-review-form">
-        {formError && (
+        {(formError || submitError) && (
           <div className="cf-form-error-banner">
             <AlertCircle size={15} />
-            <span>{formError}</span>
+            <span>{formError || submitError}</span>
           </div>
         )}
 
@@ -214,11 +217,12 @@ export default function WriteReviewModal({
             type="button"
             variant="outline"
             onClick={onClose}
+            disabled={submitting}
           >
             Cancel
           </Button>
-          <Button type="submit" variant="primary" icon={Check}>
-            Submit Review
+          <Button type="submit" variant="primary" icon={Check} disabled={submitting}>
+            {submitting ? 'Submitting...' : 'Submit Review'}
           </Button>
         </div>
       </form>
