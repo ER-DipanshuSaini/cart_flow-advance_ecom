@@ -279,3 +279,26 @@ def is_protected_super_admin(user):
         ).count()
         return active_count <= 1
     return False
+
+
+def get_customer_dashboard_counts(user):
+    """Return independent dashboard counts and total spent for a customer."""
+    from django.db.models import Count, Q, Sum
+
+    from catalog.models import WishlistItem
+    from orders.models import Order
+    from support.models import SupportTicket
+
+    from .models import CustomerAddress
+
+    orders_agg = Order.objects.filter(user=user).aggregate(
+        count=Count("id"),
+        total_spent=Sum("total", filter=~Q(status=Order.Status.CANCELLED)),
+    )
+    return {
+        "orders_count": int(orders_agg["count"] or 0),
+        "total_spent": f"{orders_agg['total_spent'] or 0:.2f}",
+        "wishlist_count": WishlistItem.objects.filter(user=user).count(),
+        "addresses_count": CustomerAddress.objects.filter(user=user).count(),
+        "tickets_count": SupportTicket.objects.filter(user=user).count(),
+    }

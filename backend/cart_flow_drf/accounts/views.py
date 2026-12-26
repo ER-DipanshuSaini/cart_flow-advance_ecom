@@ -24,6 +24,7 @@ from .serializers import (
 )
 from .services import (
     ServiceError,
+    get_customer_dashboard_counts,
     is_protected_super_admin,
     issue_jwt_tokens,
     register_unverified_customer,
@@ -229,26 +230,8 @@ class CustomerDashboardCountsView(APIView):
     permission_classes = [IsActiveCustomer]
 
     def get(self, request):
-        from catalog.models import WishlistItem
-        from orders.models import Order
-        from support.models import SupportTicket
-
-        orders_agg = Order.objects.filter(user=request.user).aggregate(
-            count=Count("id"),
-            total_spent=Sum("total", filter=~Q(status=Order.Status.CANCELLED)),
-        )
-        wishlist_count = WishlistItem.objects.filter(user=request.user).count()
-        addresses_count = CustomerAddress.objects.filter(user=request.user).count()
-        tickets_count = SupportTicket.objects.filter(user=request.user).count()
-
         return api_success(
-            data={
-                "orders_count": int(orders_agg["count"] or 0),
-                "total_spent": f"{orders_agg['total_spent'] or 0:.2f}",
-                "wishlist_count": wishlist_count,
-                "addresses_count": addresses_count,
-                "tickets_count": tickets_count,
-            },
+            data=get_customer_dashboard_counts(request.user),
             message="Dashboard counts fetched.",
         )
 

@@ -1,15 +1,15 @@
-from datetime import timedelta
-
 from django.db import transaction
-from django.db.models import Count, Q, Sum
-from django.db.models.functions import TruncDate, TruncMonth
-from django.utils import timezone
+from django.db.models import Q
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.views import APIView
 
 from accounts.models import User
-from accounts.permissions import IsActiveAdminUser, IsActiveCustomer, require_admin_roles
+from accounts.permissions import (
+    IsActiveAdminUser,
+    IsActiveCustomer,
+    require_admin_roles,
+)
 from config.responses import api_error, api_success
 
 from .models import Order, OrderPayment, OrderTimelineEvent
@@ -18,6 +18,14 @@ from .serializers import (
     CheckoutSerializer,
     OrderDetailSerializer,
     OrderListSerializer,
+)
+from .services import (
+    build_fulfillment_mix,
+    build_order_time_series,
+    get_admin_orders_analytics,
+    get_overview_kpis,
+    get_recent_orders_queryset,
+    get_top_selling_products,
 )
 
 IsOrdersAdmin = require_admin_roles(User.AdminRole.ORDERS_LOGISTICS)
@@ -124,123 +132,7 @@ class AdminOrderViewSet(viewsets.ModelViewSet):
     @action(detail=False, methods=["get"])
     def analytics(self, request):
         period = str(request.query_params.get("period", "All")).strip()
-        base_qs = Order.objects.all()
-        now_local = timezone.localtime(timezone.now())
-        today_start = now_local.replace(hour=0, minute=0, second=0, microsecond=0)
-
-        def shift_month(year: int, month: int, delta_months: int) -> tuple[int, int]:
-            total = year * 12 + (month - 1) + delta_months
-            return total // 12, (total % 12) + 1
-
-        use_monthly = period in ("6M", "1Y", "All")
-        if period == "7D":
-            since = today_start - timedelta(days=6)
-            period_qs = base_qs.filter(created_at__gte=since)
-        elif period == "1M":
-            since = today_start - timedelta(days=29)
-            period_qs = base_qs.filter(created_at__gte=since)
-        elif period in ("6M", "1Y"):
-            months_back = 5 if period == "6M" else 11
-            start_y, start_m = shift_month(now_local.year, now_local.month, -months_back)
-            since = today_start.replace(year=start_y, month=start_m, day=1)
-            period_qs = base_qs.filter(created_at__gte=since)
-        else:
-            period_qs = base_qs
-
-        kpis_agg = base_qs.aggregate(
-            total_orders=Count("id"),
-            pending_count=Count("id", filter=Q(status__in=[Order.Status.CONFIRMED, Order.Status.PACKAGE])),
-            dispatched_count=Count("id", filter=Q(status=Order.Status.DISPATCH)),
-            delivered_count=Count("id", filter=Q(status=Order.Status.DELIVERED)),
-            gross_total=Sum("total", filter=~Q(status=Order.Status.CANCELLED)),
-        )
-
-        trunc_fn = TruncMonth("created_at") if use_monthly else TruncDate("created_at")
-        grouped = (
-            period_qs.annotate(bucket=trunc_fn)
-            .values("bucket")
-            .annotate(
-                count=Count("id"),
-                value=Sum("total", filter=~Q(status=Order.Status.CANCELLED)),
-            )
-            .order_by("bucket")
-        )
-
-        bucket_map = {}
-        for row in grouped:
-            bucket = row["bucket"]
-            if not bucket:
-                continue
-            key = bucket.strftime("%Y-%m") if use_monthly else bucket.strftime("%Y-%m-%d")
-            bucket_map[key] = {
-                "date": key,
-                "label": bucket.strftime("%b %Y") if use_monthly else bucket.strftime("%d %b"),
-                "value": float(row["value"] or 0),
-                "count": int(row["count"] or 0),
-            }
-
-        series = []
-        if not use_monthly:
-            total_days = 7 if period == "7D" else 30
-            for offset in range(total_days - 1, -1, -1):
-                day_dt = today_start - timedelta(days=offset)
-                key = day_dt.strftime("%Y-%m-%d")
-                series.append(
-                    bucket_map.get(
-                        key,
-                        {
-                            "date": key,
-                            "label": day_dt.strftime("%d %b"),
-                            "value": 0.0,
-                            "count": 0,
-                        },
-                    )
-                )
-        else:
-            end_ym = (now_local.year, now_local.month)
-            if period == "6M":
-                start_ym = shift_month(now_local.year, now_local.month, -5)
-            elif period == "1Y":
-                start_ym = shift_month(now_local.year, now_local.month, -11)
-            else:
-                default_start = shift_month(now_local.year, now_local.month, -5)
-                earliest_dt = base_qs.order_by("created_at").values_list("created_at", flat=True).first()
-                if earliest_dt:
-                    earliest_local = timezone.localtime(earliest_dt)
-                    start_ym = min((earliest_local.year, earliest_local.month), default_start)
-                else:
-                    start_ym = default_start
-
-            total_months = (end_ym[0] - start_ym[0]) * 12 + (end_ym[1] - start_ym[1]) + 1
-            for offset in range(total_months):
-                y, m = shift_month(start_ym[0], start_ym[1], offset)
-                month_dt = today_start.replace(year=y, month=m, day=1)
-                key = month_dt.strftime("%Y-%m")
-                series.append(
-                    bucket_map.get(
-                        key,
-                        {
-                            "date": key,
-                            "label": month_dt.strftime("%b %Y"),
-                            "value": 0.0,
-                            "count": 0,
-                        },
-                    )
-                )
-
-        return api_success(
-            data={
-                "period": period,
-                "kpis": {
-                    "total_orders": int(kpis_agg["total_orders"] or 0),
-                    "pending_count": int(kpis_agg["pending_count"] or 0),
-                    "dispatched_count": int(kpis_agg["dispatched_count"] or 0),
-                    "delivered_count": int(kpis_agg["delivered_count"] or 0),
-                    "gross_total": f"{kpis_agg['gross_total'] or 0:.2f}",
-                },
-                "series": series,
-            }
-        )
+        return api_success(data=get_admin_orders_analytics(period))
 
     def partial_update(self, request, *args, **kwargs):
         order = self.get_object()
@@ -257,42 +149,53 @@ class AdminOverviewStatsView(APIView):
     permission_classes = [IsActiveAdminUser]
 
     def get(self, request):
-        days = int(request.query_params.get("days", 14))
-        days = max(1, min(days, 90))
-        since = timezone.now() - timedelta(days=days)
+        base_qs = Order.objects.all()
+        section = str(request.query_params.get("section", "")).strip()
+        orders_period = str(request.query_params.get("orders_period", "All")).strip()
+        revenue_period = str(request.query_params.get("revenue_period", "All")).strip()
+        mix_period = str(request.query_params.get("mix_period", "All")).strip()
 
-        non_cancelled = Order.objects.exclude(status=Order.Status.CANCELLED)
-        total_revenue = non_cancelled.aggregate(val=Sum("total"))["val"] or 0
-        total_orders = Order.objects.count()
-        pending_orders = Order.objects.filter(
-            status__in=[Order.Status.CONFIRMED, Order.Status.PACKAGE]
-        ).count()
-        total_customers = User.objects.filter(user_type=User.UserType.CUSTOMER).count()
+        section_handlers = {
+            "orders_series": lambda: {
+                "orders_series": build_order_time_series(
+                    base_qs, orders_period, exclude_return_complete=True
+                )
+            },
+            "revenue_series": lambda: {
+                "revenue_series": build_order_time_series(
+                    base_qs, revenue_period, exclude_return_complete=True
+                )
+            },
+            "fulfillment_mix": lambda: {
+                "fulfillment_mix": build_fulfillment_mix(base_qs, mix_period)
+            },
+        }
+        if section in section_handlers:
+            return api_success(data=section_handlers[section](), message="Analytics fetched.")
 
-        daily_series = (
-            Order.objects.filter(created_at__gte=since)
-            .annotate(date=TruncDate("created_at"))
-            .values("date")
-            .annotate(orders=Count("id"), revenue=Sum("total"))
-            .order_by("date")
-        )
+        top_products = get_top_selling_products(limit=4)
+        for item in top_products:
+            if item["image_url"]:
+                item["image_url"] = request.build_absolute_uri(item["image_url"])
+
+        recent_orders = OrderListSerializer(
+            get_recent_orders_queryset(base_qs, limit=5),
+            many=True,
+            context={"request": request},
+        ).data
 
         return api_success(
             data={
-                "kpis": {
-                    "total_revenue": f"{total_revenue:.2f}",
-                    "total_orders": total_orders,
-                    "pending_orders": pending_orders,
-                    "total_customers": total_customers,
-                },
-                "chart": [
-                    {
-                        "date": row["date"].isoformat(),
-                        "orders": row["orders"],
-                        "revenue": f"{(row['revenue'] or 0):.2f}",
-                    }
-                    for row in daily_series
-                ],
+                "kpis": get_overview_kpis(base_qs),
+                "orders_series": build_order_time_series(
+                    base_qs, orders_period, exclude_return_complete=True
+                ),
+                "revenue_series": build_order_time_series(
+                    base_qs, revenue_period, exclude_return_complete=True
+                ),
+                "fulfillment_mix": build_fulfillment_mix(base_qs, mix_period),
+                "top_products": top_products,
+                "recent_orders": recent_orders,
             },
             message="Analytics fetched.",
         )
