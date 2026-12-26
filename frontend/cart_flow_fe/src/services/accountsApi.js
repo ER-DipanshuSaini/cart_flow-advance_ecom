@@ -90,6 +90,23 @@ export function listAddressesApi() {
   return apiRequest('/addresses/', { method: 'GET', authScope: 'customer' });
 }
 
+export function mapApiAddress(a) {
+  if (!a) return null;
+  return {
+    id: a.id,
+    label: a.label || 'Home',
+    name: a.full_name || '',
+    phone: a.phone || '',
+    address: a.line1 || '',
+    landmark: a.line2 || '',
+    city: a.city || '',
+    state: a.state || '',
+    postalCode: a.pincode || '',
+    country: a.country || 'India',
+    isDefault: Boolean(a.is_default),
+  };
+}
+
 export function createAddressApi(payload) {
   return apiRequest('/addresses/', {
     method: 'POST',

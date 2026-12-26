@@ -1,26 +1,33 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { useAuth } from './AuthContext';
+import {
+  addCartItemApi,
+  clearCartApi,
+  getCartApi,
+  mapCartItem,
+  removeCartItemApi,
+  syncCartApi,
+  updateCartItemApi,
+} from '../services/cartApi';
 
 const CartContext = createContext(null);
 
-export function CartProvider({ children }) {
-  const [cartItems, setCartItems] = useState(() => {
-    try {
-      const saved = localStorage.getItem('cf_cart');
-      return saved ? JSON.parse(saved) : [
-        {
-          id: 1,
-          title: 'The Minimalist Wool Overcoat',
-          variant: 'Size: L • Charcoal',
-          price: 245.0,
-          quantity: 1,
-          imageUrl: 'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?auto=format&fit=crop&w=300&q=80',
-        },
-      ];
-    } catch {
-      return [];
-    }
-  });
+function readGuestCart() {
+  try {
+    const saved = localStorage.getItem('cf_cart');
+    const parsed = saved ? JSON.parse(saved) : [];
+    if (!Array.isArray(parsed)) return [];
+    // Filter out any legacy fake mock items without a real variantId
+    return parsed.filter((item) => Boolean(item?.id));
+  } catch {
+    return [];
+  }
+}
 
+export function CartProvider({ children }) {
+  const { customer } = useAuth();
+  const [cartItems, setCartItems] = useState(() => readGuestCart());
+  const [loadingCart, setLoadingCart] = useState(false);
   const [isCartOpen, setIsCartOpen] = useState(false);
 
   const [appliedCoupon, setAppliedCoupon] = useState(() => {
@@ -32,13 +39,64 @@ export function CartProvider({ children }) {
     }
   });
 
+  const applyServerCart = useCallback((payload) => {
+    const rows = Array.isArray(payload?.items) ? payload.items : [];
+    setCartItems(rows.map(mapCartItem).filter(Boolean));
+  }, []);
+
+  // Load & sync cart with backend when customer signs in
   useEffect(() => {
+    if (!customer?.id) {
+      setCartItems(readGuestCart());
+      return;
+    }
+
+    let cancelled = false;
+    setLoadingCart(true);
+
+    const guestItems = readGuestCart().filter((item) => Number(item?.variantId) > 0);
+    const requestPromise =
+      guestItems.length > 0
+        ? syncCartApi(
+            guestItems.map((item) => ({
+              variant_id: Number(item.variantId),
+              quantity: Math.max(1, Number(item.quantity) || 1),
+            }))
+          ).then((res) => {
+            try {
+              localStorage.removeItem('cf_cart');
+            } catch {
+              // ignore storage errors
+            }
+            return res;
+          })
+        : getCartApi();
+
+    requestPromise
+      .then((res) => {
+        if (!cancelled) applyServerCart(res?.data);
+      })
+      .catch(() => {
+        if (!cancelled) setCartItems([]);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingCart(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [customer?.id, applyServerCart]);
+
+  // Persist guest cart only when unauthenticated
+  useEffect(() => {
+    if (customer?.id) return;
     try {
       localStorage.setItem('cf_cart', JSON.stringify(cartItems));
     } catch {
       // storage disabled
     }
-  }, [cartItems]);
+  }, [cartItems, customer?.id]);
 
   useEffect(() => {
     try {
@@ -52,12 +110,43 @@ export function CartProvider({ children }) {
     }
   }, [appliedCoupon]);
 
-  const addToCart = (product, quantity = 1, variant = 'Standard') => {
+  const addToCart = async (
+    product,
+    quantity = 1,
+    variant = 'Standard',
+    explicitVariantId = null
+  ) => {
+    if (!product?.id) return;
+    const resolvedVariantId =
+      explicitVariantId ||
+      product.variantId ||
+      product.variants?.find((v) => v.inStock)?.id ||
+      product.variants?.[0]?.id ||
+      null;
+
+    if (customer?.id && resolvedVariantId) {
+      try {
+        const res = await addCartItemApi(resolvedVariantId, quantity);
+        applyServerCart(res?.data);
+        setIsCartOpen(true);
+        return;
+      } catch {
+        // fallback if stock/API rejects
+        return;
+      }
+    }
+
     setCartItems((prev) => {
-      const existing = prev.find((item) => item.id === product.id && item.variant === variant);
+      const existing = prev.find(
+        (item) =>
+          item.id === product.id &&
+          (resolvedVariantId
+            ? item.variantId === resolvedVariantId
+            : item.variant === variant)
+      );
       if (existing) {
         return prev.map((item) =>
-          item.id === product.id && item.variant === variant
+          item === existing
             ? { ...item, quantity: item.quantity + quantity }
             : item
         );
@@ -66,30 +155,61 @@ export function CartProvider({ children }) {
         ...prev,
         {
           id: product.id,
+          variantId: resolvedVariantId,
           title: product.title,
-          variant: variant || product.category,
+          variant: variant || product.category || 'Standard',
           price: product.price,
           quantity,
           imageUrl: product.imageUrl,
         },
       ];
     });
-    setIsCartOpen(true); // Auto-open right slide drawer
+    setIsCartOpen(true);
   };
 
-  const removeFromCart = (id, variant) => {
+  const findTargetItem = (id, variant) =>
+    cartItems.find(
+      (item) =>
+        item.id === id && (variant === undefined || item.variant === variant)
+    );
+
+  const removeFromCart = async (id, variant) => {
+    const target = findTargetItem(id, variant);
+    if (customer?.id && target?.cartItemId) {
+      try {
+        const res = await removeCartItemApi(target.cartItemId);
+        applyServerCart(res?.data);
+        return;
+      } catch {
+        return;
+      }
+    }
+
     setCartItems((prev) =>
       prev.filter((item) =>
-        variant !== undefined ? !(item.id === id && item.variant === variant) : item.id !== id
+        variant !== undefined
+          ? !(item.id === id && item.variant === variant)
+          : item.id !== id
       )
     );
   };
 
-  const updateQuantity = (id, quantity, variant) => {
+  const updateQuantity = async (id, quantity, variant) => {
     if (quantity <= 0) {
-      removeFromCart(id, variant);
+      await removeFromCart(id, variant);
       return;
     }
+    const target = findTargetItem(id, variant);
+    if (customer?.id && target?.cartItemId) {
+      try {
+        const res = await updateCartItemApi(target.cartItemId, quantity);
+        applyServerCart(res?.data);
+        return;
+      } catch {
+        return;
+      }
+    }
+
     setCartItems((prev) =>
       prev.map((item) =>
         item.id === id && (variant === undefined || item.variant === variant)
@@ -99,8 +219,17 @@ export function CartProvider({ children }) {
     );
   };
 
-  const clearCart = () => {
-    setCartItems([]);
+  const clearCart = async () => {
+    if (customer?.id) {
+      try {
+        const res = await clearCartApi();
+        applyServerCart(res?.data);
+      } catch {
+        setCartItems([]);
+      }
+    } else {
+      setCartItems([]);
+    }
     setAppliedCoupon(null);
   };
 
@@ -143,6 +272,7 @@ export function CartProvider({ children }) {
     <CartContext.Provider
       value={{
         cartItems,
+        loadingCart,
         addToCart,
         removeFromCart,
         updateQuantity,
@@ -165,9 +295,9 @@ export function CartProvider({ children }) {
 }
 
 export function useCart() {
-  const context = useContext(CartContext);
-  if (!context) {
+  const ctx = useContext(CartContext);
+  if (!ctx) {
     throw new Error('useCart must be used within a CartProvider');
   }
-  return context;
+  return ctx;
 }

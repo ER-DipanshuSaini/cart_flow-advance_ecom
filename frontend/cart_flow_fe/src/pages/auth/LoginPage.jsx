@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Mail, Lock, LogIn } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { Button, Input, Toggle } from '../../components/ui';
@@ -12,6 +12,13 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const { loginCustomer } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const rawFrom = location.state?.from || new URLSearchParams(location.search).get('redirect');
+  const redirectTo = typeof rawFrom === 'string' && rawFrom.startsWith('/') && !rawFrom.startsWith('//')
+    ? rawFrom
+    : '/account';
+  const redirectQuery =
+    redirectTo !== '/account' ? `?redirect=${encodeURIComponent(redirectTo)}` : '';
   const { toasts, addToast, removeToast } = useAuthToasts();
 
   const handleSubmit = async (e) => {
@@ -33,7 +40,7 @@ export default function LoginPage() {
     try {
       await loginCustomer(email.trim(), password);
       addToast('success', 'Welcome Back', 'Signed in successfully.');
-      setTimeout(() => navigate('/account'), 350);
+      setTimeout(() => navigate(redirectTo, { replace: true }), 350);
     } catch (err) {
       addToast('error', 'Sign In Failed', err.message || 'Invalid email or password.');
     } finally {
@@ -58,7 +65,7 @@ export default function LoginPage() {
       footer={
         <div className="cf-auth-switch-footer">
           <span>New to CartFlow?</span>{' '}
-          <Link to="/register" className="cf-switch-auth-link">
+          <Link to={`/register${redirectQuery}`} state={{ from: redirectTo }} className="cf-switch-auth-link">
             Create an account
           </Link>
         </div>
@@ -91,7 +98,7 @@ export default function LoginPage() {
             checked={rememberMe}
             onChange={setRememberMe}
           />
-          <Link to="/forgot-password" className="cf-forgot-pass-link">
+          <Link to={`/forgot-password${redirectQuery}`} state={{ from: redirectTo }} className="cf-forgot-pass-link">
             Forgot password?
           </Link>
         </div>

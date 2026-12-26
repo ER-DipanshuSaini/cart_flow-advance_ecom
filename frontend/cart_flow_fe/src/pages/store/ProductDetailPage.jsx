@@ -272,11 +272,12 @@ export default function ProductDetailPage() {
   // Add to Cart
   const handleAddToCart = () => {
     const colorLabel = getColorLabel(selectedColor);
-    addToCart(product, quantity, `${selectedSize} • ${colorLabel}`);
+    const variantLabel = colorLabel ? `${selectedSize} • ${colorLabel}` : selectedSize;
+    addToCart(product, quantity, variantLabel, selectedVariant?.id);
     addToast(
       'success',
       'Added to Cart',
-      `${product.title} (${selectedSize} • ${colorLabel}) has been added.`
+      `${product.title} (${variantLabel}) has been added.`
     );
   };
 

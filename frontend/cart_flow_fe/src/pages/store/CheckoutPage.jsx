@@ -13,11 +13,18 @@ import {
   Truck,
   Plus,
   Info,
-  Check
+  Check,
+  LogIn,
+  UserPlus
 } from 'lucide-react';
 import { useCart } from '../../context/CartContext';
 import { useAuth } from '../../context/AuthContext';
-import { INITIAL_SAVED_ADDRESSES, INDIAN_STATES } from '../../data/customerDefaults';
+import { INDIAN_STATES } from '../../data/customerDefaults';
+import {
+  createAddressApi,
+  listAddressesApi,
+  mapApiAddress,
+} from '../../services/accountsApi';
 import { Button, Input, Select, Card, ToastContainer } from '../../components/ui';
 import VariantCapsules from '../../components/common/VariantCapsules';
 import './StorePages.css';
@@ -35,30 +42,46 @@ export default function CheckoutPage() {
   const { customer } = useAuth();
   const navigate = useNavigate();
 
-  const [savedAddresses, setSavedAddresses] = useState(() => {
-    if (!customer) return [];
-    try {
-      const saved = localStorage.getItem('cf_saved_addresses');
-      if (saved) return JSON.parse(saved);
-    } catch {
-      // ignore storage errors
-    }
-    return INITIAL_SAVED_ADDRESSES;
-  });
-
-  useEffect(() => {
-    if (!customer) return;
-    try {
-      localStorage.setItem('cf_saved_addresses', JSON.stringify(savedAddresses));
-    } catch {
-      // ignore storage errors
-    }
-  }, [savedAddresses, customer]);
+  const [savedAddresses, setSavedAddresses] = useState([]);
+  const [loadingAddresses, setLoadingAddresses] = useState(false);
 
   // Selected address ID or 'new'
-  const [selectedAddressId, setSelectedAddressId] = useState(() =>
-    customer && savedAddresses.length > 0 ? savedAddresses[0].id : 'new'
-  );
+  const [selectedAddressId, setSelectedAddressId] = useState('new');
+
+  useEffect(() => {
+    if (!customer?.id) {
+      setSavedAddresses([]);
+      setSelectedAddressId('new');
+      return;
+    }
+    let cancelled = false;
+    setLoadingAddresses(true);
+    listAddressesApi()
+      .then((res) => {
+        if (cancelled) return;
+        const rows = Array.isArray(res?.data) ? res.data : [];
+        const mapped = rows.map(mapApiAddress).filter(Boolean);
+        setSavedAddresses(mapped);
+        if (mapped.length > 0) {
+          const def = mapped.find((a) => a.isDefault) || mapped[0];
+          setSelectedAddressId(def.id);
+        } else {
+          setSelectedAddressId('new');
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setSavedAddresses([]);
+          setSelectedAddressId('new');
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingAddresses(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [customer?.id]);
 
   // Standard New Address Form State
   const [fullName, setFullName] = useState(customer?.name || '');
@@ -107,8 +130,9 @@ export default function CheckoutPage() {
 
   const activeSavedAddress = savedAddresses.find((a) => a.id === selectedAddressId);
   const hasValidDeliveryDestination =
-    Boolean(activeSavedAddress) ||
-    (selectedAddressId === 'new' && city.trim().length > 0 && postalCode.trim().length === 6);
+    Boolean(customer?.id) &&
+    (Boolean(activeSavedAddress) ||
+      (selectedAddressId === 'new' && city.trim().length > 0 && postalCode.trim().length === 6));
 
   const isNewAddressFormComplete = Boolean(
     fullName.trim() &&
@@ -118,6 +142,12 @@ export default function CheckoutPage() {
     city.trim() &&
     stateName.trim() &&
     postalCode.trim().length === 6
+  );
+
+  const canPlaceOrder = Boolean(
+    customer?.id &&
+    !loadingAddresses &&
+    (Boolean(activeSavedAddress) || (selectedAddressId === 'new' && isNewAddressFormComplete))
   );
 
   const handleApplyCoupon = (e) => {
@@ -151,8 +181,38 @@ export default function CheckoutPage() {
     return true;
   };
 
-  const handleSaveNewAddress = () => {
+  const handleSaveNewAddress = async () => {
     if (!validateNewAddressFields()) return;
+
+    if (customer?.id) {
+      try {
+        const res = await createAddressApi({
+          label: 'Home',
+          full_name: fullName.trim(),
+          phone: phone.trim(),
+          line1: addressLine.trim(),
+          line2: landmark.trim(),
+          city: city.trim(),
+          state: stateName.trim(),
+          pincode: postalCode.trim(),
+          country,
+          is_default: savedAddresses.length === 0,
+        });
+        const created = mapApiAddress(res?.data);
+        if (created) {
+          setSavedAddresses((prev) => [created, ...prev]);
+          setSelectedAddressId(created.id);
+        }
+        setAddressLine('');
+        setLandmark('');
+        setCity('');
+        setPostalCode('');
+        addToast('success', 'Address Saved', 'New delivery address added and selected.');
+      } catch (err) {
+        addToast('error', 'Save Failed', err?.message || 'Could not save address.');
+      }
+      return;
+    }
 
     const newAddr = {
       id: `addr-${Date.now()}`,
@@ -178,6 +238,11 @@ export default function CheckoutPage() {
 
   const handlePlaceOrder = (e) => {
     e.preventDefault();
+
+    if (!customer?.id) {
+      addToast('error', 'Sign In Required', 'Please sign in or register to place an order.');
+      return;
+    }
 
     if (selectedAddressId === 'new' && !validateNewAddressFields()) {
       return;
@@ -306,8 +371,6 @@ export default function CheckoutPage() {
     );
   }
 
-  const receiptEmail = email || customer?.email || 'your email';
-
   return (
     <div className="cf-store-container cf-checkout-page-wrap">
       <ToastContainer
@@ -335,145 +398,191 @@ export default function CheckoutPage() {
           <Card>
             <Card.Header title="1. Delivery Address" subtitle="Choose a saved address or add a new destination" />
             <Card.Body>
-              {savedAddresses.length === 0 ? (
-                <div className="cf-no-address-notice">
-                  <Info size={16} />
-                  <span>No saved delivery addresses found. Please enter your delivery details below.</span>
-                </div>
-              ) : (
-                <>
-                  {/* Scrollable Saved Addresses List */}
-                  <div className="cf-saved-addr-scroll-list">
-                    {savedAddresses.map((addr) => (
-                      <button
-                        key={addr.id}
-                        type="button"
-                        className={`cf-saved-addr-card ${selectedAddressId === addr.id ? 'is-selected' : ''}`}
-                        onClick={() => setSelectedAddressId(addr.id)}
-                      >
-                        <div className="cf-saved-addr-top">
-                          <span className="cf-saved-addr-tag">
-                            <MapPin size={12} /> {addr.label}
-                          </span>
-                          {selectedAddressId === addr.id && (
-                            <span className="cf-saved-addr-active">Selected</span>
-                          )}
-                        </div>
-                        <div className="cf-saved-addr-name">
-                          {addr.name} • <span>{addr.phone}</span>
-                        </div>
-                        <div className="cf-saved-addr-line">
-                          {addr.address}
-                          {addr.landmark ? `, ${addr.landmark}` : ''}, {addr.city}, {addr.state} - {addr.postalCode}
-                        </div>
-                      </button>
-                    ))}
+              {!customer?.id ? (
+                <div
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '12px',
+                    padding: '1.15rem 1.25rem',
+                    borderRadius: 'var(--cf-radius-md)',
+                    backgroundColor: 'var(--cf-bg-subtle)',
+                    border: '1px dashed var(--cf-border-subtle)',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', color: 'var(--cf-text-main)', fontSize: '0.9rem', fontWeight: 600 }}>
+                    <Info size={17} style={{ flexShrink: 0, color: 'var(--cf-accent-primary)' }} />
+                    <span>Sign in or create an account to check saved delivery addresses and place your order.</span>
                   </div>
-
-                  {/* Fixed "Add New Address" Bar inside Card */}
-                  <button
-                    type="button"
-                    className={`cf-add-new-addr-fixed-btn ${selectedAddressId === 'new' ? 'is-selected' : ''}`}
-                    onClick={() => setSelectedAddressId('new')}
-                  >
-                    <Plus size={15} />
-                    <span>Add New Address</span>
-                  </button>
-                </>
-              )}
-
-              {/* New Address Form */}
-              {selectedAddressId === 'new' && (
-                <div className="cf-checkout-form-grid" style={{ marginTop: '1.15rem' }}>
-                  <Input
-                    label="Full Name"
-                    required
-                    placeholder="e.g. Aarav Sharma"
-                    value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
-                  />
-                  <Input
-                    label="Mobile Number"
-                    type="tel"
-                    required
-                    placeholder="+91 98765 43210"
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                  />
-                  <Input
-                    label="Email Address"
-                    type="email"
-                    required
-                    placeholder="you@example.com"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    style={{ gridColumn: '1 / -1' }}
-                  />
-                  <Input
-                    label="House / Flat No., Building & Street"
-                    required
-                    placeholder="Flat 402, Imperial Heights, MG Road..."
-                    value={addressLine}
-                    onChange={(e) => setAddressLine(e.target.value)}
-                    style={{ gridColumn: '1 / -1' }}
-                  />
-                  <Input
-                    label="Landmark (Optional)"
-                    placeholder="Near Metro Station / Park"
-                    value={landmark}
-                    onChange={(e) => setLandmark(e.target.value)}
-                    style={{ gridColumn: '1 / -1' }}
-                  />
-                  <Input
-                    label="City"
-                    required
-                    placeholder="e.g. Mumbai"
-                    value={city}
-                    onChange={(e) => setCity(e.target.value)}
-                  />
-                  <Select
-                    label="State"
-                    required
-                    value={stateName}
-                    onChange={(e) => setStateName(e.target.value)}
-                    options={INDIAN_STATES.map((st) => ({ label: st, value: st }))}
-                  />
-                  <Input
-                    label="Pin Code"
-                    required
-                    placeholder="400001"
-                    value={postalCode}
-                    onChange={(e) => setPostalCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                  />
-                  <Input
-                    label="Country"
-                    value={country}
-                    onChange={(e) => setCountry(e.target.value)}
-                    disabled
-                  />
-
-                  <div className="cf-ui-form-group" style={{ alignSelf: 'end' }}>
+                  <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
                     <Button
                       type="button"
-                      variant={isNewAddressFormComplete ? 'primary' : 'secondary'}
-                      icon={Check}
-                      onClick={handleSaveNewAddress}
-                      style={{ width: '100%', height: '39px' }}
+                      variant="primary"
+                      size="sm"
+                      icon={LogIn}
+                      onClick={() => navigate('/login?redirect=/checkout')}
                     >
-                      Save Address
+                      Sign In
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      icon={UserPlus}
+                      onClick={() => navigate('/register?redirect=/checkout')}
+                    >
+                      Create Account
                     </Button>
                   </div>
                 </div>
-              )}
+              ) : (
+                <>
+                  {loadingAddresses ? (
+                    <div className="cf-no-address-notice">
+                      <Info size={16} />
+                      <span>Loading your saved delivery addresses...</span>
+                    </div>
+                  ) : savedAddresses.length === 0 ? (
+                    <div className="cf-no-address-notice">
+                      <Info size={16} />
+                      <span>No saved delivery addresses found. Please enter your delivery details below.</span>
+                    </div>
+                  ) : (
+                    <>
+                      {/* Scrollable Saved Addresses List */}
+                      <div className="cf-saved-addr-scroll-list">
+                        {savedAddresses.map((addr) => (
+                          <button
+                            key={addr.id}
+                            type="button"
+                            className={`cf-saved-addr-card ${selectedAddressId === addr.id ? 'is-selected' : ''}`}
+                            onClick={() => setSelectedAddressId(addr.id)}
+                          >
+                            <div className="cf-saved-addr-top">
+                              <span className="cf-saved-addr-tag">
+                                <MapPin size={12} /> {addr.label}
+                              </span>
+                              {selectedAddressId === addr.id && (
+                                <span className="cf-saved-addr-active">Selected</span>
+                              )}
+                            </div>
+                            <div className="cf-saved-addr-name">
+                              {addr.name} • <span>{addr.phone}</span>
+                            </div>
+                            <div className="cf-saved-addr-line">
+                              {addr.address}
+                              {addr.landmark ? `, ${addr.landmark}` : ''}, {addr.city}, {addr.state} - {addr.postalCode}
+                            </div>
+                          </button>
+                        ))}
+                      </div>
 
-              {/* 7-Day Estimated Delivery Date Strip */}
-              {hasValidDeliveryDestination && (
-                <div className="cf-delivery-eta-banner">
-                  <Truck size={16} />
-                  <span>
-                    Estimated Delivery by <strong>{estimatedDeliveryDate}</strong> (Standard 7-Day Dispatch)
-                  </span>
-                </div>
+                      {/* Fixed "Add New Address" Bar inside Card */}
+                      <button
+                        type="button"
+                        className={`cf-add-new-addr-fixed-btn ${selectedAddressId === 'new' ? 'is-selected' : ''}`}
+                        onClick={() => setSelectedAddressId('new')}
+                      >
+                        <Plus size={15} />
+                        <span>Add New Address</span>
+                      </button>
+                    </>
+                  )}
+
+                  {/* New Address Form */}
+                  {selectedAddressId === 'new' && (
+                    <div className="cf-checkout-form-grid" style={{ marginTop: '1.15rem' }}>
+                      <Input
+                        label="Full Name"
+                        required
+                        placeholder="e.g. Aarav Sharma"
+                        value={fullName}
+                        onChange={(e) => setFullName(e.target.value)}
+                      />
+                      <Input
+                        label="Mobile Number"
+                        type="tel"
+                        required
+                        placeholder="+91 98765 43210"
+                        value={phone}
+                        onChange={(e) => setPhone(e.target.value)}
+                      />
+                      <Input
+                        label="Email Address"
+                        type="email"
+                        required
+                        placeholder="you@example.com"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        style={{ gridColumn: '1 / -1' }}
+                      />
+                      <Input
+                        label="House / Flat No., Building & Street"
+                        required
+                        placeholder="Flat 402, Imperial Heights, MG Road..."
+                        value={addressLine}
+                        onChange={(e) => setAddressLine(e.target.value)}
+                        style={{ gridColumn: '1 / -1' }}
+                      />
+                      <Input
+                        label="Landmark (Optional)"
+                        placeholder="Near Metro Station / Park"
+                        value={landmark}
+                        onChange={(e) => setLandmark(e.target.value)}
+                        style={{ gridColumn: '1 / -1' }}
+                      />
+                      <Input
+                        label="City"
+                        required
+                        placeholder="e.g. Mumbai"
+                        value={city}
+                        onChange={(e) => setCity(e.target.value)}
+                      />
+                      <Select
+                        label="State"
+                        required
+                        value={stateName}
+                        onChange={(e) => setStateName(e.target.value)}
+                        options={INDIAN_STATES.map((st) => ({ label: st, value: st }))}
+                      />
+                      <Input
+                        label="Pin Code"
+                        required
+                        placeholder="400001"
+                        value={postalCode}
+                        onChange={(e) => setPostalCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                      />
+                      <Input
+                        label="Country"
+                        value={country}
+                        onChange={(e) => setCountry(e.target.value)}
+                        disabled
+                      />
+
+                      <div className="cf-ui-form-group" style={{ alignSelf: 'end' }}>
+                        <Button
+                          type="button"
+                          variant={isNewAddressFormComplete ? 'primary' : 'secondary'}
+                          icon={Check}
+                          onClick={handleSaveNewAddress}
+                          style={{ width: '100%', height: '39px' }}
+                        >
+                          Save Address
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* 7-Day Estimated Delivery Date Strip */}
+                  {hasValidDeliveryDestination && (
+                    <div className="cf-delivery-eta-banner">
+                      <Truck size={16} />
+                      <span>
+                        Estimated Delivery by <strong>{estimatedDeliveryDate}</strong> (Standard 7-Day Dispatch)
+                      </span>
+                    </div>
+                  )}
+                </>
               )}
             </Card.Body>
           </Card>
@@ -635,6 +744,7 @@ export default function CheckoutPage() {
                 variant="primary"
                 size="lg"
                 loading={loading}
+                disabled={!canPlaceOrder}
                 iconRight={ArrowRight}
                 style={{ width: '100%', marginTop: '1.25rem' }}
               >
@@ -642,6 +752,20 @@ export default function CheckoutPage() {
                   ? `Place COD Order • ₹${Math.round(totalAmount).toLocaleString('en-IN')}`
                   : `Pay ₹${Math.round(totalAmount).toLocaleString('en-IN')} via ${paymentMethod === 'razorpay' ? 'Razorpay' : 'Cashfree'}`}
               </Button>
+              {!canPlaceOrder && (
+                <p
+                  style={{
+                    margin: '0.6rem 0 0',
+                    fontSize: '0.76rem',
+                    color: 'var(--cf-text-dim)',
+                    textAlign: 'center',
+                  }}
+                >
+                  {!customer?.id
+                    ? 'Sign in or create an account and select a delivery address to place your order.'
+                    : 'Select a saved address or complete the delivery address form to continue.'}
+                </p>
+              )}
 
               <div className="cf-summary-guarantee" style={{ marginTop: '1rem' }}>
                 <ShieldCheck size={14} className="cf-guarantee-icon" />

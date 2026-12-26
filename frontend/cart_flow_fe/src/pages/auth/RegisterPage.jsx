@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Mail, Lock, User, UserPlus, Phone } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { resendRegisterOtpApi } from '../../services/accountsApi';
@@ -20,6 +20,13 @@ export default function RegisterPage() {
 
   const { registerCustomer, verifyRegisterOtp } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const rawFrom = location.state?.from || new URLSearchParams(location.search).get('redirect');
+  const redirectTo = typeof rawFrom === 'string' && rawFrom.startsWith('/') && !rawFrom.startsWith('//')
+    ? rawFrom
+    : '/account';
+  const redirectQuery =
+    redirectTo !== '/account' ? `?redirect=${encodeURIComponent(redirectTo)}` : '';
   const { toasts, addToast, removeToast } = useAuthToasts();
 
   const handleDetailsSubmit = async (e) => {
@@ -81,8 +88,8 @@ export default function RegisterPage() {
         email: email.trim(),
         otp: Number(enteredOtp),
       });
-      addToast('success', 'Account Verified', 'Welcome to CartFlow! Redirecting to your dashboard.');
-      setTimeout(() => navigate('/account'), 350);
+      addToast('success', 'Account Verified', 'Welcome to CartFlow!');
+      setTimeout(() => navigate(redirectTo, { replace: true }), 350);
     } catch (err) {
       addToast('error', 'Verification Failed', err.message || 'Invalid OTP code.');
     } finally {
@@ -124,7 +131,7 @@ export default function RegisterPage() {
       footer={
         <div className="cf-auth-switch-footer">
           <span>Already registered?</span>{' '}
-          <Link to="/login" className="cf-switch-auth-link">
+          <Link to={`/login${redirectQuery}`} state={{ from: redirectTo }} className="cf-switch-auth-link">
             Sign in to account
           </Link>
         </div>
