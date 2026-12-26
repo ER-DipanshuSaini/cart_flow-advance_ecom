@@ -211,6 +211,10 @@ export default function AdminProfilePage() {
               firstName: updatedUser.firstName,
               lastName: updatedUser.lastName,
               name: u.full_name || `${updatedUser.firstName} ${updatedUser.lastName}`.trim(),
+              avatar:
+                u.avatar_initials ||
+                `${updatedUser.firstName?.charAt(0) || ''}${updatedUser.lastName?.charAt(0) || ''}`.toUpperCase() ||
+                prev.avatar,
               phone: updatedUser.phone,
               profilePic: updatedUser.profilePic,
             }

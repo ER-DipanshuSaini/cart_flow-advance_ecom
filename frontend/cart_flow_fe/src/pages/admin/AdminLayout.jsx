@@ -24,7 +24,7 @@ import { getAdminTicketCountsApi } from '../../services/supportApi';
 import './AdminConsole.css';
 
 export default function AdminLayout() {
-  const { admin, logoutAdmin } = useAuth();
+  const { adminUser, logoutAdmin } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const { toasts, addToast, removeToast } = useToasts(5000);
@@ -41,7 +41,7 @@ export default function AdminLayout() {
   const [openTicketsCount, setOpenTicketsCount] = useState(0);
 
   useEffect(() => {
-    if (!admin?.id) return;
+    if (!adminUser?.id) return;
     let cancelled = false;
     Promise.allSettled([
       getAdminOrdersAnalyticsApi('All'),
@@ -62,7 +62,7 @@ export default function AdminLayout() {
     return () => {
       cancelled = true;
     };
-  }, [admin?.id]);
+  }, [adminUser?.id]);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
     try {
       return localStorage.getItem('cf_admin_sidebar_collapsed') === 'true';
@@ -302,18 +302,18 @@ export default function AdminLayout() {
           title="Open My Profile & Security"
         >
           <div className="cf-bo-avatar-badge">
-            {admin?.profilePic ? (
-              <img src={admin.profilePic} alt={admin.firstName || admin.name || 'Admin'} />
+            {adminUser?.profilePic ? (
+              <img src={adminUser.profilePic} alt={adminUser.firstName || adminUser.name || 'Admin'} />
             ) : (
-              admin?.avatar ||
-              `${admin?.firstName?.charAt(0) || 'A'}${admin?.lastName?.charAt(0) || ''}`.toUpperCase()
+              adminUser?.avatar ||
+              `${adminUser?.firstName?.charAt(0) || 'A'}${adminUser?.lastName?.charAt(0) || ''}`.toUpperCase()
             )}
           </div>
           <div className="cf-bo-user-text">
             <span className="cf-bo-user-name">
-              {admin?.name || `${admin?.firstName || 'CartFlow'} ${admin?.lastName || 'Admin'}`.trim()}
+              {adminUser?.name || `${adminUser?.firstName || 'CartFlow'} ${adminUser?.lastName || 'Admin'}`.trim()}
             </span>
-            <span className="cf-bo-user-role">{admin?.titleRole || 'Admin'}</span>
+            <span className="cf-bo-user-role">{adminUser?.titleRole || 'Admin'}</span>
           </div>
           <ChevronRight size={14} className="cf-bo-chevron" style={{ marginLeft: 'auto' }} />
         </button>
@@ -375,10 +375,10 @@ export default function AdminLayout() {
               title="Open My Profile & Security"
               aria-label="Open My Profile"
             >
-              {admin?.profilePic ? (
-                <img src={admin.profilePic} alt={admin.firstName || admin.name || 'Admin'} />
+              {adminUser?.profilePic ? (
+                <img src={adminUser.profilePic} alt={adminUser.firstName || adminUser.name || 'Admin'} />
               ) : (
-                admin?.avatar || `${admin?.firstName?.charAt(0) || 'A'}`
+                adminUser?.avatar || `${adminUser?.firstName?.charAt(0) || 'A'}`
               )}
             </button>
 
