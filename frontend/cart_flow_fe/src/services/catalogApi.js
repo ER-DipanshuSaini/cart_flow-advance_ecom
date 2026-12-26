@@ -158,9 +158,10 @@ export function listStorefrontProductsApi(params = {}) {
 }
 
 export function getStorefrontProductApi(id) {
+  const hasCustomerToken = Boolean(getStoredTokens('customer')?.access);
   return apiRequest(`/store/products/${id}/`, {
     method: 'GET',
-    authScope: null,
+    authScope: hasCustomerToken ? 'customer' : null,
   });
 }
 
@@ -300,6 +301,7 @@ export function mapStorefrontProduct(p) {
     imageUrl: p.primary_image || galleryImages[0] || FALLBACK_STORE_IMG,
     galleryImages: galleryImages.length > 0 ? galleryImages : [p.primary_image || FALLBACK_STORE_IMG],
     inStock,
+    isWishlisted: Boolean(p.is_wishlisted),
     tags: parsedTags,
     badge: parsedTags[0] || '',
     sizes: sizeSet,

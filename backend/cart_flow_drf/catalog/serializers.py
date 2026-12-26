@@ -186,6 +186,7 @@ class StorefrontProductListSerializer(serializers.ModelSerializer):
     in_stock = serializers.SerializerMethodField()
     rating = serializers.SerializerMethodField()
     review_count = serializers.SerializerMethodField()
+    is_wishlisted = serializers.SerializerMethodField()
     sizes = StorefrontSizeSerializer(many=True, read_only=True)
 
     class Meta:
@@ -201,6 +202,7 @@ class StorefrontProductListSerializer(serializers.ModelSerializer):
             "in_stock",
             "rating",
             "review_count",
+            "is_wishlisted",
             "sizes",
         ]
 
@@ -227,6 +229,14 @@ class StorefrontProductListSerializer(serializers.ModelSerializer):
         if hasattr(obj, "annotated_review_count"):
             return int(obj.annotated_review_count or 0)
         return obj.reviews.count()
+
+    def get_is_wishlisted(self, obj):
+        if hasattr(obj, "annotated_is_wishlisted"):
+            return bool(obj.annotated_is_wishlisted)
+        request = self.context.get("request")
+        if not request or not request.user or not request.user.is_authenticated:
+            return False
+        return WishlistItem.objects.filter(user=request.user, product=obj).exists()
 
 
 class ProductReviewImageSerializer(serializers.ModelSerializer):

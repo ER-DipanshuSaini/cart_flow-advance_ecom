@@ -1,7 +1,8 @@
 from decimal import Decimal, InvalidOperation
 
 from django.db import transaction
-from django.db.models import Avg, Count, Q
+from django.db.models import Avg, Count, Exists, OuterRef, Q, Value
+from django.db.models.fields import BooleanField
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import AllowAny
@@ -81,6 +82,12 @@ class StorefrontProductViewSet(viewsets.ReadOnlyModelViewSet):
         return StorefrontProductListSerializer
 
     def get_queryset(self):
+        user = getattr(self.request, "user", None)
+        wishlisted_expr = (
+            Exists(WishlistItem.objects.filter(user=user, product=OuterRef("pk")))
+            if user and user.is_authenticated
+            else Value(False, output_field=BooleanField())
+        )
         qs = (
             Product.objects.filter(status=Product.Status.ACTIVE)
             .filter(Q(catalog__isnull=True) | Q(catalog__status=Catalog.Status.ACTIVE))
@@ -89,6 +96,7 @@ class StorefrontProductViewSet(viewsets.ReadOnlyModelViewSet):
             .annotate(
                 avg_rating=Avg("reviews__rating"),
                 annotated_review_count=Count("reviews", distinct=True),
+                annotated_is_wishlisted=wishlisted_expr,
             )
         )
         catalog_id = self.request.query_params.get("catalog")

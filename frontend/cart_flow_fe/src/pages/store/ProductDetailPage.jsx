@@ -31,7 +31,6 @@ import {
 import {
   getRelatedStorefrontProductsApi,
   getStorefrontProductApi,
-  listWishlistApi,
   mapStorefrontProduct,
   toggleWishlistApi,
 } from '../../services/catalogApi';
@@ -80,6 +79,7 @@ export default function ProductDetailPage() {
         if (cancelled) return;
         const mapped = detailRes?.data ? mapStorefrontProduct(detailRes.data) : null;
         setProduct(mapped);
+        setIsWishlisted(Boolean(mapped?.isWishlisted));
         const relatedRows = Array.isArray(relatedRes?.data) ? relatedRes.data : [];
         setRelatedProducts(relatedRows.map(mapStorefrontProduct).filter(Boolean));
       })
@@ -158,24 +158,6 @@ export default function ProductDetailPage() {
   }, [colorsForSelectedSize, selectedColor]);
 
   const [isWishlisted, setIsWishlisted] = useState(false);
-
-  useEffect(() => {
-    if (!customer?.id || !product?.id) {
-      setIsWishlisted(false);
-      return;
-    }
-    let cancelled = false;
-    listWishlistApi({ page_size: 100 })
-      .then((res) => {
-        if (cancelled) return;
-        const rows = Array.isArray(res?.data) ? res.data : [];
-        setIsWishlisted(rows.some((w) => Number(w.product?.id ?? w.product_id) === Number(product.id)));
-      })
-      .catch(() => { });
-    return () => {
-      cancelled = true;
-    };
-  }, [customer?.id, product?.id]);
   const [fullViewOpen, setFullViewOpen] = useState(false);
   const [activeTab, setActiveTab] = useState('details');
   const [openFaqIndex, setOpenFaqIndex] = useState(0);
