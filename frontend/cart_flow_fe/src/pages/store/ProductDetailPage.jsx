@@ -293,9 +293,9 @@ export default function ProductDetailPage() {
       const nextState = Boolean(res?.data?.wishlisted);
       setIsWishlisted(nextState);
       addToast(
-        'info',
-        nextState ? 'Saved to Wardrobe' : 'Removed from Wardrobe',
-        nextState ? `${product.title} added to your personal wishlist.` : 'Item removed.'
+        nextState ? 'success' : 'info',
+        nextState ? 'Added to Wishlist' : 'Removed from Wishlist',
+        res?.message || (nextState ? `${product.title} added to wishlist.` : `${product.title} removed from wishlist.`)
       );
     } catch (err) {
       addToast('error', 'Wishlist Error', err.message || 'Could not update wishlist.');

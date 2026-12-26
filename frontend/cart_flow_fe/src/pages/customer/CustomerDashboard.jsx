@@ -12,7 +12,6 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useCart } from '../../context/CartContext';
-import { PRODUCTS } from '../../data/products';
 import {
   DEFAULT_SAMPLE_ORDERS,
   DEFAULT_SAMPLE_COMPLAINTS,
@@ -28,7 +27,12 @@ import {
 import { useLocalStorageState } from '../../hooks/useLocalStorageState';
 import { useToasts } from '../../hooks/useToasts';
 import { Button, ToastContainer } from '../../components/ui';
-import { submitProductReviewApi } from '../../services/catalogApi';
+import {
+  listWishlistApi,
+  mapStorefrontProduct,
+  submitProductReviewApi,
+  toggleWishlistApi,
+} from '../../services/catalogApi';
 import OrdersTab from './components/OrdersTab';
 import WishlistTab from './components/WishlistTab';
 import TicketsTab from './components/TicketsTab';
@@ -67,7 +71,7 @@ export default function CustomerDashboard() {
 
   // Shared persisted customer states via reusable hook
   const [orders, setOrders] = useLocalStorageState('cf_customer_orders', DEFAULT_SAMPLE_ORDERS);
-  const [wishlistItems, setWishlistItems] = useLocalStorageState('cf_wishlist', () => PRODUCTS.slice(0, 3));
+  const [wishlistItems, setWishlistItems] = useState([]);
   const [reviews, setReviews] = useLocalStorageState('cf_product_reviews', []);
   const [complaints, setComplaints] = useLocalStorageState('cf_customer_complaints', DEFAULT_SAMPLE_COMPLAINTS);
   const [addresses, setAddresses] = useState([]);
@@ -111,6 +115,29 @@ export default function CustomerDashboard() {
       refreshAddresses();
     }
   }, [customer?.id, activeTab]);
+
+  useEffect(() => {
+    if (!customer?.id) {
+      setWishlistItems([]);
+      return;
+    }
+    let cancelled = false;
+    listWishlistApi({ page_size: 10 })
+      .then((res) => {
+        if (cancelled) return;
+        const rows = Array.isArray(res?.data) ? res.data : [];
+        const mapped = rows
+          .map((row) => mapStorefrontProduct(row.product))
+          .filter(Boolean);
+        setWishlistItems(mapped);
+      })
+      .catch(() => {
+        if (!cancelled) setWishlistItems([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [customer?.id]);
 
   // Seed defaults cleanly if localStorage held empty array for orders/complaints on initial demo visit
   useEffect(() => {
@@ -426,21 +453,21 @@ export default function CustomerDashboard() {
   // Wishlist Handlers
   const handleMoveWishlistToCart = (item) => {
     addToCart(
-      {
-        id: item.id,
-        title: item.title,
-        price: item.price,
-        imageUrl: item.imageUrl,
-      },
+      item,
       1,
-      item.sizes?.[0] || 'Standard'
+      item.defaultSize || item.sizes?.[0] || 'Standard'
     );
     addToast('success', 'Added to Bag', `${item.title} added to your shopping bag.`);
   };
 
-  const handleRemoveFromWishlist = (productId) => {
-    setWishlistItems((prev) => prev.filter((item) => item.id !== productId));
-    addToast('info', 'Removed', 'Item removed from your wishlist.');
+  const handleRemoveFromWishlist = async (productId) => {
+    try {
+      const res = await toggleWishlistApi(productId);
+      setWishlistItems((prev) => prev.filter((item) => item.id !== productId));
+      addToast('info', 'Removed from Wishlist', res?.message || 'Removed from wishlist.');
+    } catch (err) {
+      addToast('error', 'Wishlist Error', err?.message || 'Could not remove item from wishlist.');
+    }
   };
 
   // Address Handlers
