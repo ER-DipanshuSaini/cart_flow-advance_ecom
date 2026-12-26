@@ -29,7 +29,8 @@ import {
   Input,
   Select,
   Textarea,
-  ToastContainer
+  ToastContainer,
+  WaveLoader
 } from '../../components/ui';
 import AddressFormModal from '../../components/common/AddressFormModal';
 import ActivityTimeline from '../../components/common/ActivityTimeline';
@@ -138,8 +139,21 @@ export default function AdminCustomerDetailPage() {
       <div className="cf-admin-content-inner">
         <Card>
           <Card.Body>
-            <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--cf-text-muted)' }}>
-              Loading customer profile...
+            <div
+              style={{
+                padding: '3rem 1.5rem',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '0.85rem',
+                color: 'var(--cf-text-muted)',
+              }}
+            >
+              <WaveLoader size="md" variant="primary" />
+              <span style={{ fontSize: '0.86rem', fontWeight: 500 }}>
+                Loading customer profile...
+              </span>
             </div>
           </Card.Body>
         </Card>

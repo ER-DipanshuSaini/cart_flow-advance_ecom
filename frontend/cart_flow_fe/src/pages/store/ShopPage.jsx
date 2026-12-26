@@ -6,7 +6,7 @@ import {
   mapStorefrontProduct,
 } from '../../services/catalogApi';
 import { useCart } from '../../context/CartContext';
-import { Button, Input, Dropdown, ProductCard } from '../../components/ui';
+import { Button, Input, Dropdown, ProductCard, WaveLoader } from '../../components/ui';
 import './StorePages.css';
 
 export default function ShopPage() {
@@ -472,7 +472,12 @@ export default function ShopPage() {
       )}
 
       {/* Products Catalog Grid */}
-      {!loading && paginatedList.length === 0 ? (
+      {loading ? (
+        <div style={{ padding: '4rem 1rem', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.9rem', color: 'var(--cf-text-muted)' }}>
+          <WaveLoader size="md" variant="primary" />
+          <span style={{ fontSize: '0.88rem', fontWeight: 500 }}>Loading products...</span>
+        </div>
+      ) : paginatedList.length === 0 ? (
         <div className="cf-shop-empty-state">
           <div className="cf-empty-icon-wrap">
             <Filter size={32} />

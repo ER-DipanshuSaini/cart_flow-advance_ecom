@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Search, X } from 'lucide-react';
-import { Input } from '../../components/ui';
+import { Input, WaveLoader } from '../../components/ui';
 import { listStorefrontCatalogsApi } from '../../services/catalogApi';
 import './StorePages.css';
 
@@ -102,7 +102,12 @@ export default function CatalogPage() {
       </div>
 
       {/* Catalog Cards Grid (Only Catalog Cards - 5:6 Ratio) */}
-      {!loading && filteredCatalogs.length === 0 ? (
+      {loading ? (
+        <div style={{ padding: '4rem 1rem', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.9rem', color: 'var(--cf-text-muted)' }}>
+          <WaveLoader size="md" variant="primary" />
+          <span style={{ fontSize: '0.88rem', fontWeight: 500 }}>Loading catalogs...</span>
+        </div>
+      ) : filteredCatalogs.length === 0 ? (
         <div className="cf-shop-empty-state">
           <h3>No catalogs found</h3>
           <p>Try searching with a different keyword or view all catalogs.</p>

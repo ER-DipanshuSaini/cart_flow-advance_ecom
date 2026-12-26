@@ -20,6 +20,7 @@ import {
 } from '../../../services/catalogApi';
 import Button from '../Button/Button';
 import Modal from '../Modal/Modal';
+import WaveLoader from '../Loader/Loader';
 import WriteReviewModal from './WriteReviewModal';
 import './ProductReviews.css';
 
@@ -447,6 +448,7 @@ export default function ProductReviews({
           <div className="cf-reviews-cards-stack">
             {loadingReviews ? (
               <div className="cf-reviews-empty">
+                <WaveLoader size="md" variant="primary" />
                 <h4>Loading reviews...</h4>
                 <p>Fetching verified customer ratings for {productTitle}.</p>
               </div>

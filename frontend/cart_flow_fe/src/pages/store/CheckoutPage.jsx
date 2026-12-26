@@ -26,7 +26,7 @@ import {
   listAddressesApi,
   mapApiAddress,
 } from '../../services/accountsApi';
-import { Button, Input, Select, Card, ToastContainer } from '../../components/ui';
+import { Button, Input, Select, Card, ToastContainer, WaveLoader } from '../../components/ui';
 import VariantCapsules from '../../components/common/VariantCapsules';
 import './StorePages.css';
 
@@ -428,8 +428,8 @@ export default function CheckoutPage() {
               ) : (
                 <>
                   {loadingAddresses ? (
-                    <div className="cf-no-address-notice">
-                      <Info size={16} />
+                    <div className="cf-no-address-notice" style={{ gap: '12px' }}>
+                      <WaveLoader size="sm" variant="primary" />
                       <span>Loading your saved delivery addresses...</span>
                     </div>
                   ) : savedAddresses.length === 0 ? (

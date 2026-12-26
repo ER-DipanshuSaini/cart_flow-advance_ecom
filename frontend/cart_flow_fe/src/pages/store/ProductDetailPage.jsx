@@ -37,7 +37,7 @@ import {
 import { useCart } from '../../context/CartContext';
 import { useAuth } from '../../context/AuthContext';
 import { useToasts } from '../../hooks/useToasts';
-import { Button, ProductCard, ProductReviews, ToastContainer, Modal, sanitizeRichHtml, stripHtmlTags } from '../../components/ui';
+import { Button, ProductCard, ProductReviews, ToastContainer, Modal, WaveLoader, sanitizeRichHtml, stripHtmlTags } from '../../components/ui';
 import EmptyState from '../../components/common/EmptyState';
 import './StorePages.css';
 
@@ -71,6 +71,7 @@ export default function ProductDetailPage() {
     setLoadingProduct(true);
     setLoadingRelated(true);
     setRelatedProducts([]);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
 
     Promise.all([
       getStorefrontProductApi(id),
@@ -336,8 +337,23 @@ export default function ProductDetailPage() {
 
   if (loadingProduct) {
     return (
-      <div className="cf-store-container cf-pdp-wrapper" style={{ padding: '4rem 1rem', textAlign: 'center', color: 'var(--cf-text-muted)' }}>
-        Loading product details...
+      <div
+        className="cf-store-container cf-pdp-wrapper"
+        style={{
+          minHeight: '60vh',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: '1rem',
+          padding: '4rem 1rem',
+          color: 'var(--cf-text-muted)',
+        }}
+      >
+        <WaveLoader size="md" variant="primary" />
+        <span style={{ fontSize: '0.88rem', fontWeight: 500 }}>
+          Loading product details...
+        </span>
       </div>
     );
   }

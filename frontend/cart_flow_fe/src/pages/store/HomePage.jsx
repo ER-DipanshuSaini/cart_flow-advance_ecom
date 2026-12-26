@@ -18,7 +18,7 @@ import {
   mapStorefrontProduct,
 } from '../../services/catalogApi';
 import { useCart } from '../../context/CartContext';
-import { Button, Badge, ProductCard, Input, stripHtmlTags } from '../../components/ui';
+import { Button, Badge, ProductCard, Input, WaveLoader, stripHtmlTags } from '../../components/ui';
 import EmptyState from '../../components/common/EmptyState';
 import './StorePages.css';
 
@@ -195,7 +195,12 @@ export default function HomePage() {
           </Link>
         </div>
 
-        {!loadingStore && catalogItems.length === 0 ? (
+        {loadingStore ? (
+          <div style={{ padding: '3rem 1rem', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.85rem', color: 'var(--cf-text-muted)' }}>
+            <WaveLoader size="md" variant="primary" />
+            <span style={{ fontSize: '0.85rem', fontWeight: 500 }}>Loading catalogs...</span>
+          </div>
+        ) : catalogItems.length === 0 ? (
           <EmptyState
             icon={Layers}
             title="No Catalogs Available"
@@ -244,7 +249,12 @@ export default function HomePage() {
         </div>
 
         {/* 4 Cards in 1 Row (Compact & Modern) */}
-        {!loadingStore && storeProducts.length === 0 ? (
+        {loadingStore ? (
+          <div style={{ padding: '3rem 1rem', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.85rem', color: 'var(--cf-text-muted)' }}>
+            <WaveLoader size="md" variant="primary" />
+            <span style={{ fontSize: '0.85rem', fontWeight: 500 }}>Loading trending drops...</span>
+          </div>
+        ) : storeProducts.length === 0 ? (
           <EmptyState
             icon={ShoppingBag}
             title="No Products Available"
