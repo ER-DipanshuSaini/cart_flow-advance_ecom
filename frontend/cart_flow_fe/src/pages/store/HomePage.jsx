@@ -8,9 +8,7 @@ import {
   Feather,
   Scissors,
   Check,
-  Mail,
   Layers,
-  CheckCircle2,
   AlertCircle
 } from 'lucide-react';
 import {
@@ -19,7 +17,7 @@ import {
   mapStorefrontProduct,
 } from '../../services/catalogApi';
 import { useCart } from '../../context/CartContext';
-import { Button, Badge, ProductCard, Input, WaveLoader, stripHtmlTags } from '../../components/ui';
+import { Button, Badge, ProductCard, WaveLoader, stripHtmlTags } from '../../components/ui';
 import EmptyState from '../../components/common/EmptyState';
 import './StorePages.css';
 
@@ -59,8 +57,6 @@ export default function HomePage() {
   const { addToCart } = useCart();
   const [activeSlide, setActiveSlide] = useState(0);
   const [addedItemNotice, setAddedItemNotice] = useState(null);
-  const [vipEmail, setVipEmail] = useState('');
-  const [vipSubscribed, setVipSubscribed] = useState(false);
   const [catalogItems, setCatalogItems] = useState([]);
   const [storeProducts, setStoreProducts] = useState([]);
   const [totalProductsCount, setTotalProductsCount] = useState(0);
@@ -115,15 +111,6 @@ export default function HomePage() {
     setTimeout(() => {
       setAddedItemNotice(null);
     }, 1800);
-  };
-
-  const handleVipSubmit = (e) => {
-    e.preventDefault();
-    if (vipEmail.trim()) {
-      setVipSubscribed(true);
-      setTimeout(() => setVipSubscribed(false), 5000);
-      setVipEmail('');
-    }
   };
 
   const spotlightProduct = storeProducts[0] || null;
@@ -460,47 +447,6 @@ export default function HomePage() {
               Claim Promo & Shop
             </Button>
           </Link>
-        </div>
-      </section>
-
-      {/* 8. VIP Drop Radar / Newsletter Box */}
-      <section className="cf-store-container">
-        <div className="cf-drop-radar-box">
-          <Badge variant="primary">EXCLUSIVE ACCESS</Badge>
-          <h3>Join The CartFlow Drop Radar</h3>
-          <p>
-            Gain 1-hour early access to limited weekly Friday drops, secret capsule releases, and invitations to private VIP events.
-          </p>
-
-          {vipSubscribed ? (
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px',
-                color: 'var(--cf-accent-success)',
-                fontWeight: 700,
-                fontSize: '0.95rem',
-              }}
-            >
-              <CheckCircle2 size={18} />
-              <span>You're on the VIP Radar. Check your inbox for your 15% welcome code!</span>
-            </div>
-          ) : (
-            <form onSubmit={handleVipSubmit} className="cf-drop-radar-form">
-              <Input
-                type="email"
-                required
-                placeholder="Enter your VIP email address..."
-                icon={Mail}
-                value={vipEmail}
-                onChange={(e) => setVipEmail(e.target.value)}
-              />
-              <Button type="submit" variant="primary" size="md" iconRight={ArrowRight}>
-                Join Radar
-              </Button>
-            </form>
-          )}
         </div>
       </section>
     </div>
