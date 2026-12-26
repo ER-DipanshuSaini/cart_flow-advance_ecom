@@ -47,15 +47,14 @@
   transform: scale(1.06);
 }
 
-/* Badges Row */
+/* Badges Row (Top-Left) */
 .cf-product-card-badges {
   position: absolute;
   top: 10px;
   left: 10px;
-  right: 10px;
   display: flex;
-  justify-content: space-between;
   align-items: center;
+  gap: 6px;
   z-index: 2;
   pointer-events: none;
 }
@@ -86,52 +85,57 @@
   color: #ffffff;
 }
 
-/* Sizes Overlay Bar */
-.cf-product-card-sizes {
+/* Top-Right Stacked Hover Actions (Wishlist + Add to Cart) */
+.cf-product-card-top-actions {
   position: absolute;
-  bottom: 8px;
-  left: 10px;
+  top: 10px;
   right: 10px;
-  font-size: 0.65rem;
-  font-weight: 600;
-  color: #f1f5f9;
-  background: rgba(10, 15, 25, 0.72);
-  backdrop-filter: blur(4px);
-  padding: 3px 8px;
-  border-radius: 4px;
-  text-align: center;
-  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  z-index: 3;
   opacity: 0;
-  transform: translateY(4px);
+  transform: translateY(-4px);
   transition: opacity 0.2s ease, transform 0.2s ease;
-  pointer-events: none;
 }
 
-.cf-product-card-root:hover .cf-product-card-sizes {
+.cf-product-card-root:hover .cf-product-card-top-actions,
+.cf-product-card-top-actions:focus-within {
   opacity: 1;
   transform: translateY(0);
 }
 
-/* Hover Action Buttons */
-.cf-product-card-actions {
-  position: absolute;
-  inset: 0;
-  background: rgba(9, 9, 11, 0.35);
-  display: flex;
+.cf-card-icon-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid var(--cf-border-subtle);
+  background: var(--cf-bg-surface);
+  color: var(--cf-text-main);
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  opacity: 0;
-  transition: opacity 0.2s ease;
-  z-index: 3;
+  cursor: pointer;
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.14);
+  transition: background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease, transform 0.18s ease;
 }
 
-.cf-product-card-root:hover .cf-product-card-actions {
-  opacity: 1;
+.cf-card-icon-btn:hover {
+  transform: scale(1.06);
+  border-color: var(--cf-accent-primary);
+  color: var(--cf-accent-primary);
 }
 
-.cf-product-card-quick-btn {
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+.cf-card-icon-btn.is-wishlisted {
+  color: #dc2626;
+  border-color: rgba(220, 38, 38, 0.35);
+  background: #fef2f2;
+}
+
+.cf-card-icon-btn.is-added {
+  background: var(--cf-accent-primary);
+  border-color: var(--cf-accent-primary);
+  color: #ffffff;
 }
 
 /* Details */
@@ -193,6 +197,26 @@
 
 .cf-product-card-title a:hover {
   color: var(--cf-accent-primary-light);
+}
+
+/* Sizes Row (below title, above colors) */
+.cf-product-card-sizes-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 0.5rem;
+}
+
+.cf-product-size-chip {
+  font-size: 0.66rem;
+  font-weight: 700;
+  color: var(--cf-text-muted);
+  background: var(--cf-bg-elevated);
+  border: 1px solid var(--cf-border-subtle);
+  border-radius: 4px;
+  padding: 1px 6px;
+  line-height: 1.45;
 }
 
 /* Color Swatches */

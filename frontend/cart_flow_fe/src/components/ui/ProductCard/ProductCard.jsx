@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ShoppingBag, Eye, Star, Check } from 'lucide-react';
-import Button from '../Button/Button';
+import { ShoppingBag, Heart, Star, Check } from 'lucide-react';
+import { useAuth } from '../../../context/AuthContext';
+import { toggleWishlistApi } from '../../../services/catalogApi';
 import './ProductCard.css';
 
 const FALLBACK_IMG = '/placeholder-product.svg';
@@ -13,17 +14,48 @@ const FALLBACK_IMG = '/placeholder-product.svg';
 export default function ProductCard({
   product,
   onQuickAdd,
+  onToggleWishlist,
   isAdded = false,
+  isWishlisted: isWishlistedProp,
   className = '',
 }) {
   const navigate = useNavigate();
+  const { isAuthenticated } = useAuth();
+  const [localWishlisted, setLocalWishlisted] = useState(Boolean(product?.isWishlisted));
+  const [togglingWishlist, setTogglingWishlist] = useState(false);
 
   if (!product) return null;
+
+  const isWishlisted =
+    isWishlistedProp !== undefined ? isWishlistedProp : localWishlisted;
 
   const discountPct =
     product.originalPrice && product.originalPrice > product.price
       ? Math.round(((product.originalPrice - product.price) / product.originalPrice) * 100)
       : null;
+
+  const handleWishlistClick = async (e) => {
+    e.stopPropagation();
+    if (onToggleWishlist) {
+      onToggleWishlist(product);
+      return;
+    }
+    if (!isAuthenticated) {
+      navigate('/login');
+      return;
+    }
+    if (togglingWishlist) return;
+    setTogglingWishlist(true);
+    try {
+      const res = await toggleWishlistApi(product.id);
+      const next = res?.data?.wishlisted ?? !isWishlisted;
+      setLocalWishlisted(Boolean(next));
+    } catch {
+      // ignore toggle errors on quick card icon
+    } finally {
+      setTogglingWishlist(false);
+    }
+  };
 
   return (
     <div
@@ -32,7 +64,7 @@ export default function ProductCard({
     >
       {/* 1. Media Image Container */}
       <div className="cf-product-card-media">
-        {/* Badges Row */}
+        {/* Badges Row (Top-Left) */}
         <div className="cf-product-card-badges">
           {product.badge && (
             <span
@@ -52,6 +84,38 @@ export default function ProductCard({
           )}
         </div>
 
+        {/* Top-Right Vertical Hover Actions: Wishlist + Add to Cart */}
+        <div
+          className="cf-product-card-top-actions"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <button
+            type="button"
+            className={`cf-card-icon-btn ${isWishlisted ? 'is-wishlisted' : ''}`}
+            onClick={handleWishlistClick}
+            title={isWishlisted ? 'Remove from Wishlist' : 'Add to Wishlist'}
+            aria-label={isWishlisted ? 'Remove from Wishlist' : 'Add to Wishlist'}
+          >
+            <Heart
+              size={15}
+              fill={isWishlisted ? 'currentColor' : 'none'}
+            />
+          </button>
+
+          <button
+            type="button"
+            className={`cf-card-icon-btn ${isAdded ? 'is-added' : ''}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              onQuickAdd && onQuickAdd(product);
+            }}
+            title={isAdded ? 'Added to Bag' : 'Add to Cart'}
+            aria-label={isAdded ? 'Added to Bag' : 'Add to Cart'}
+          >
+            {isAdded ? <Check size={15} /> : <ShoppingBag size={15} />}
+          </button>
+        </div>
+
         {/* Product Cover Image */}
         <Link to={`/product/${product.id}`} className="cf-product-card-img-link">
           <img
@@ -64,42 +128,6 @@ export default function ProductCard({
             }}
           />
         </Link>
-
-        {/* Sizes Quick Preview Bar */}
-        {product.sizes && product.sizes.length > 0 && (
-          <div className="cf-product-card-sizes">
-            <span>Sizes: {product.sizes.join(' • ')}</span>
-          </div>
-        )}
-
-        {/* Hover Action Overlay Buttons */}
-        <div
-          className="cf-product-card-actions"
-          onClick={(e) => e.stopPropagation()}
-        >
-          <Button
-            size="sm"
-            variant={isAdded ? 'secondary' : 'primary'}
-            icon={isAdded ? Check : ShoppingBag}
-            className="cf-product-card-quick-btn"
-            onClick={(e) => {
-              e.stopPropagation();
-              onQuickAdd && onQuickAdd(product);
-            }}
-          >
-            {isAdded ? 'Added' : 'Quick Add'}
-          </Button>
-
-          <Link to={`/product/${product.id}`}>
-            <Button
-              size="sm"
-              variant="secondary"
-              icon={Eye}
-              className="cf-product-card-quick-btn"
-              title="View Product"
-            />
-          </Link>
-        </div>
       </div>
 
       {/* 2. Product Details */}
@@ -109,15 +137,26 @@ export default function ProductCard({
           <div className="cf-product-card-rating">
             <Star size={11} fill="var(--cf-accent-warning)" color="var(--cf-accent-warning)" />
             <span>{product.rating}</span>
-            {product.reviewCount && (
+            {product.reviewCount ? (
               <span className="cf-product-card-review-count">({product.reviewCount})</span>
-            )}
+            ) : null}
           </div>
         </div>
 
         <h3 className="cf-product-card-title">
           <Link to={`/product/${product.id}`}>{product.title}</Link>
         </h3>
+
+        {/* Available Sizes (below title, above colors) */}
+        {product.sizes && product.sizes.length > 0 && (
+          <div className="cf-product-card-sizes-row">
+            {product.sizes.map((sz) => (
+              <span key={sz} className="cf-product-size-chip">
+                {sz}
+              </span>
+            ))}
+          </div>
+        )}
 
         {/* Color Palette Dots */}
         {product.colors && product.colors.length > 0 && (

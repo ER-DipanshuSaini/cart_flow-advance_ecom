@@ -233,23 +233,10 @@ export function CartProvider({ children }) {
     setAppliedCoupon(null);
   };
 
-  const applyCoupon = (rawCode) => {
-    const code = (rawCode || '').trim().toUpperCase();
-    if (!code) return { ok: false, message: 'Please enter a coupon code.' };
-
-    const COUPONS = {
-      CARTFLOW10: { code: 'CARTFLOW10', type: 'percent', value: 10, label: '10% Off' },
-      VIP20: { code: 'VIP20', type: 'percent', value: 20, label: '20% VIP Off' },
-      WELCOME500: { code: 'WELCOME500', type: 'flat', value: 500, label: '₹500 Off' },
-    };
-
-    const found = COUPONS[code];
-    if (!found) {
-      return { ok: false, message: 'Invalid coupon. Try CARTFLOW10, VIP20, or WELCOME500.' };
-    }
-    setAppliedCoupon(found);
-    return { ok: true, coupon: found };
-  };
+  const applyCoupon = () => ({
+    ok: false,
+    message: 'Coupons are currently unavailable.',
+  });
 
   const removeCoupon = () => {
     setAppliedCoupon(null);
