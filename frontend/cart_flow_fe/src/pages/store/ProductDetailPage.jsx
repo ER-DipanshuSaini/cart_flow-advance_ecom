@@ -266,11 +266,6 @@ export default function ProductDetailPage() {
     const colorLabel = getColorLabel(selectedColor);
     const variantLabel = colorLabel ? `${selectedSize} • ${colorLabel}` : selectedSize;
     addToCart(product, quantity, variantLabel, selectedVariant?.id);
-    addToast(
-      'success',
-      'Added to Cart',
-      `${product.title} (${variantLabel}) has been added.`
-    );
   };
 
   // Toggle Wishlist
@@ -895,7 +890,6 @@ export default function ProductDetailPage() {
                       icon={ShoppingBag}
                       onClick={() => {
                         addToCart(item, 1, 'Standard');
-                        addToast('success', 'Added to Bag', `${item.title} added to your bag.`);
                       }}
                     >
                       Quick Add
@@ -956,7 +950,6 @@ export default function ProductDetailPage() {
                 product={item}
                 onQuickAdd={() => {
                   addToCart(item, 1, 'Standard');
-                  addToast('success', 'Added to Shopping Bag', `${item.title} added.`);
                 }}
               />
             ))}
