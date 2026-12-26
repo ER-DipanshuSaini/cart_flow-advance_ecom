@@ -36,11 +36,13 @@ import AddressFormModal from '../../components/common/AddressFormModal';
 import ActivityTimeline from '../../components/common/ActivityTimeline';
 import TicketAttachments from '../../components/common/TicketAttachments';
 import { useToasts } from '../../hooks/useToasts';
+import { getAdminCustomerApi } from '../../services/accountsApi';
 import {
   getOrderBadgeVariant,
-} from '../../data/adminCustomers';
-import { getAdminCustomerApi } from '../../services/accountsApi';
-import { getTicketBadgeVariant, getTicketTimelogs, formatDateTime } from '../../data/customerDefaults';
+  getTicketBadgeVariant,
+  getTicketTimelogs,
+  formatDateTime,
+} from '../../data/customerDefaults';
 import './AdminConsole.css';
 
 function mapApiCustomerDetail(u) {
