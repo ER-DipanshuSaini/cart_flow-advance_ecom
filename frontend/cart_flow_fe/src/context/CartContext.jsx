@@ -31,14 +31,7 @@ export function CartProvider({ children }) {
   const [loadingCart, setLoadingCart] = useState(false);
   const [isCartOpen, setIsCartOpen] = useState(false);
 
-  const [appliedCoupon, setAppliedCoupon] = useState(() => {
-    try {
-      const saved = localStorage.getItem('cf_coupon');
-      return saved ? JSON.parse(saved) : null;
-    } catch {
-      return null;
-    }
-  });
+  const [appliedCoupon, setAppliedCoupon] = useState(null);
 
   const applyServerCart = useCallback((payload) => {
     const rows = Array.isArray(payload?.items) ? payload.items : [];
@@ -98,18 +91,6 @@ export function CartProvider({ children }) {
       // storage disabled
     }
   }, [cartItems, customer?.id]);
-
-  useEffect(() => {
-    try {
-      if (appliedCoupon) {
-        localStorage.setItem('cf_coupon', JSON.stringify(appliedCoupon));
-      } else {
-        localStorage.removeItem('cf_coupon');
-      }
-    } catch {
-      // storage disabled
-    }
-  }, [appliedCoupon]);
 
   const addToCart = async (
     product,

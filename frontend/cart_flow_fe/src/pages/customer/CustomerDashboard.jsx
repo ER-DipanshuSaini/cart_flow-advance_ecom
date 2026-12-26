@@ -19,7 +19,6 @@ import {
   listAddressesApi,
   updateAddressApi,
 } from '../../services/accountsApi';
-import { useLocalStorageState } from '../../hooks/useLocalStorageState';
 import { useToasts } from '../../hooks/useToasts';
 import { Button, ToastContainer } from '../../components/ui';
 import {
@@ -85,7 +84,6 @@ export default function CustomerDashboard() {
   const [wishlistLoaded, setWishlistLoaded] = useState(false);
   const [loadingWishlist, setLoadingWishlist] = useState(false);
   const [wishlistError, setWishlistError] = useState('');
-  const [reviews, setReviews] = useLocalStorageState('cf_product_reviews', []);
   const [complaints, setComplaints] = useState([]);
   const [ticketsLoaded, setTicketsLoaded] = useState(false);
   const [loadingTickets, setLoadingTickets] = useState(false);
@@ -496,40 +494,27 @@ export default function CustomerDashboard() {
   };
 
   // Review & Complaint Handlers
-  const getItemReview = (orderId, productId) =>
-    reviews.find((r) => r.orderId === orderId && r.productId === productId) || null;
+  const getItemReview = (_orderId, productId) => {
+    for (const o of orders) {
+      const match = (o.items || []).find(
+        (it) => Number(it.id) === Number(productId) && it.userReview
+      );
+      if (match) return match.userReview;
+    }
+    return null;
+  };
 
   const handleSubmitReview = async ({ rating, comment, images }) => {
     const productId = reviewModal.item?.id;
-    const customerName = customer?.name || 'Verified Buyer';
-    if (productId) {
-      try {
-        await submitProductReviewApi(productId, { rating, comment, images });
-      } catch (err) {
-        addToast('error', 'Review Error', err?.message || 'Could not submit review.');
-        return;
-      }
+    if (!productId) return;
+    try {
+      await submitProductReviewApi(productId, { rating, comment, images });
+      await refreshOrders();
+      setReviewModal({ open: false, orderId: '', item: null });
+      addToast('success', 'Review Submitted', 'Thank you! Your review is now live on the product page.');
+    } catch (err) {
+      addToast('error', 'Review Error', err?.message || 'Could not submit review.');
     }
-
-    const newReview = {
-      id: `rev-${Date.now()}`,
-      orderId: reviewModal.orderId,
-      productId,
-      productTitle: reviewModal.item?.title,
-      userId: customer?.id,
-      userName: customerName,
-      avatar: customerName.charAt(0).toUpperCase(),
-      rating,
-      comment,
-      images: images || [],
-      verifiedBuyer: true,
-      helpfulCount: 0,
-      date: 'Just now',
-    };
-
-    setReviews((prev) => [newReview, ...prev]);
-    setReviewModal({ open: false, orderId: '', item: null });
-    addToast('success', 'Review Submitted', 'Thank you! Your review is now live on the product page.');
   };
 
   const handleSubmitComplaint = async (complaintForm) => {

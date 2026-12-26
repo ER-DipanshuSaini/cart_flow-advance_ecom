@@ -18,6 +18,7 @@ class OrderItemSerializer(serializers.ModelSerializer):
     size = serializers.CharField(source="variant.product_size.size", read_only=True, default="")
     color = serializers.CharField(source="variant.color", read_only=True, default="")
     line_total = serializers.DecimalField(max_digits=10, decimal_places=2, read_only=True)
+    user_review = serializers.SerializerMethodField()
 
     class Meta:
         model = OrderItem
@@ -32,6 +33,7 @@ class OrderItemSerializer(serializers.ModelSerializer):
             "unit_price",
             "quantity",
             "line_total",
+            "user_review",
         ]
 
     def get_product_image(self, obj):
@@ -42,6 +44,26 @@ class OrderItemSerializer(serializers.ModelSerializer):
             return None
         request = self.context.get("request")
         return request.build_absolute_uri(img.image.url) if request else img.image.url
+
+    def get_user_review(self, obj):
+        if not obj.product_id or not obj.order_id:
+            return None
+        user_id = obj.order.user_id
+        cache_key = f"_reviews_map_{user_id}"
+        reviews_map = self.context.get(cache_key)
+        if reviews_map is None:
+            from catalog.models import ProductReview
+
+            reviews_map = {
+                r.product_id: {
+                    "id": r.id,
+                    "rating": float(r.rating),
+                    "comment": r.comment,
+                }
+                for r in ProductReview.objects.filter(user_id=user_id)
+            }
+            self.context[cache_key] = reviews_map
+        return reviews_map.get(obj.product_id)
 
 
 class OrderTimelineEventSerializer(serializers.ModelSerializer):

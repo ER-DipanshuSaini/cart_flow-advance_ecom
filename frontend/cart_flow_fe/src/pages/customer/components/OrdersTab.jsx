@@ -217,7 +217,7 @@ export default function OrdersTab({
                   {/* Items Breakdown */}
                   <div className="cf-order-items-grid">
                     {order.items.map((item, idx) => {
-                      const itemReview = getItemReview(order.id, item.id);
+                      const itemReview = item.userReview || getItemReview?.(order.id, item.id) || null;
                       const itemColor = item.color || '';
                       const itemColorHex = item.colorHex || '';
                       return (

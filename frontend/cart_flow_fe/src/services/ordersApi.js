@@ -154,6 +154,7 @@ export function mapCustomerOrder(o) {
         price: Number(item.unit_price || 0),
         qty: Number(item.quantity || 1),
         image: item.product_image || '/placeholder-product.svg',
+        userReview: item.user_review || null,
       };
     }),
   };

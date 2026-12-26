@@ -20,12 +20,12 @@ import { useAuth } from '../../context/AuthContext';
 import { ThemeToggle, Button, ToastContainer } from '../../components/ui';
 import { useToasts } from '../../hooks/useToasts';
 import { getCurrentAdminUser } from '../../data/adminUsers';
-import { loadAdminOrders } from '../../data/adminOrders';
-import { loadAdminCustomers } from '../../data/adminCustomers';
+import { getAdminOrdersAnalyticsApi } from '../../services/ordersApi';
+import { getAdminTicketCountsApi } from '../../services/supportApi';
 import './AdminConsole.css';
 
 export default function AdminLayout() {
-  const { logoutAdmin } = useAuth();
+  const { admin, logoutAdmin } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const { toasts, addToast, removeToast } = useToasts(5000);
@@ -39,16 +39,32 @@ export default function AdminLayout() {
 
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [currentAdmin, setCurrentAdmin] = useState(getCurrentAdminUser);
-  const pendingOrdersCount = loadAdminOrders().filter(
-    (o) => o.status === 'Confirmed' || o.status === 'Package'
-  ).length;
-  const openTicketsCount = loadAdminCustomers().reduce(
-    (sum, c) =>
-      sum +
-      (c.tickets || []).filter((t) => (t.status || 'Open') === 'Open' || t.status === 'In Progress')
-        .length,
-    0
-  );
+  const [pendingOrdersCount, setPendingOrdersCount] = useState(0);
+  const [openTicketsCount, setOpenTicketsCount] = useState(0);
+
+  useEffect(() => {
+    if (!admin?.id) return;
+    let cancelled = false;
+    Promise.allSettled([
+      getAdminOrdersAnalyticsApi('All'),
+      getAdminTicketCountsApi(),
+    ]).then(([ordersRes, ticketsRes]) => {
+      if (cancelled) return;
+      if (ordersRes.status === 'fulfilled') {
+        const k = ordersRes.value?.data?.kpis || {};
+        setPendingOrdersCount(Number(k.pending_count || 0));
+      }
+      if (ticketsRes.status === 'fulfilled') {
+        const t = ticketsRes.value?.data || {};
+        setOpenTicketsCount(
+          Number(t.open_count || 0) + Number(t.in_progress_count || 0)
+        );
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [admin?.id]);
 
   useEffect(() => {
     const syncProfile = () => setCurrentAdmin(getCurrentAdminUser());
