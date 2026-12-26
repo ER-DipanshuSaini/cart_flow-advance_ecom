@@ -44,6 +44,7 @@ export default function MediaAttachmentField({
           ...prev,
           {
             id: `${Date.now()}-${Math.random()}`,
+            file,
             url: ev.target.result,
             name: file.name,
             type: isVideo ? 'video' : 'image',

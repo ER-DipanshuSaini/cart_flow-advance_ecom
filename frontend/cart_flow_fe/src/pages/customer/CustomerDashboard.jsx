@@ -13,13 +13,9 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { useCart } from '../../context/CartContext';
 import {
-  DEFAULT_SAMPLE_COMPLAINTS,
-  getTicketTimelogs,
-  formatDateTime,
-} from '../../data/customerDefaults';
-import {
   createAddressApi,
   deleteAddressApi,
+  getCustomerDashboardCountsApi,
   listAddressesApi,
   updateAddressApi,
 } from '../../services/accountsApi';
@@ -37,6 +33,13 @@ import {
   listCustomerOrdersApi,
   mapCustomerOrder,
 } from '../../services/ordersApi';
+import {
+  createCustomerTicketApi,
+  getCustomerTicketApi,
+  listCustomerTicketsApi,
+  mapCustomerTicket,
+  replyCustomerTicketApi,
+} from '../../services/supportApi';
 import OrdersTab from './components/OrdersTab';
 import WishlistTab from './components/WishlistTab';
 import TicketsTab from './components/TicketsTab';
@@ -83,7 +86,11 @@ export default function CustomerDashboard() {
   const [loadingWishlist, setLoadingWishlist] = useState(false);
   const [wishlistError, setWishlistError] = useState('');
   const [reviews, setReviews] = useLocalStorageState('cf_product_reviews', []);
-  const [complaints, setComplaints] = useLocalStorageState('cf_customer_complaints', DEFAULT_SAMPLE_COMPLAINTS);
+  const [complaints, setComplaints] = useState([]);
+  const [ticketsLoaded, setTicketsLoaded] = useState(false);
+  const [loadingTickets, setLoadingTickets] = useState(false);
+  const [ticketsError, setTicketsError] = useState('');
+  const [activeTicketDetail, setActiveTicketDetail] = useState(null);
   const [addresses, setAddresses] = useState([]);
   const [addressesLoaded, setAddressesLoaded] = useState(false);
   const [loadingAddresses, setLoadingAddresses] = useState(false);
@@ -91,6 +98,47 @@ export default function CustomerDashboard() {
   const [savingProfile, setSavingProfile] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [profileErrors, setProfileErrors] = useState({});
+  const [dashboardCounts, setDashboardCounts] = useState({
+    ordersCount: 0,
+    totalSpent: 0,
+    wishlistCount: 0,
+    addressesCount: 0,
+    ticketsCount: 0,
+  });
+  const [countsLoaded, setCountsLoaded] = useState(false);
+
+  const refreshDashboardCounts = async () => {
+    if (!customer?.id) return;
+    try {
+      const res = await getCustomerDashboardCountsApi();
+      const d = res?.data || {};
+      setDashboardCounts({
+        ordersCount: Number(d.orders_count || 0),
+        totalSpent: Number(d.total_spent || 0),
+        wishlistCount: Number(d.wishlist_count || 0),
+        addressesCount: Number(d.addresses_count || 0),
+        ticketsCount: Number(d.tickets_count || 0),
+      });
+      setCountsLoaded(true);
+    } catch {
+      // Keep existing counts if background count fetch fails
+    }
+  };
+
+  useEffect(() => {
+    if (!customer?.id) {
+      setDashboardCounts({
+        ordersCount: 0,
+        totalSpent: 0,
+        wishlistCount: 0,
+        addressesCount: 0,
+        ticketsCount: 0,
+      });
+      setCountsLoaded(false);
+      return;
+    }
+    refreshDashboardCounts();
+  }, [customer?.id]);
 
   const mapApiAddress = (a) => ({
     id: a.id,
@@ -189,11 +237,34 @@ export default function CustomerDashboard() {
     }
   }, [customer?.id, activeTab]);
 
-  useEffect(() => {
-    if (Array.isArray(complaints) && complaints.length === 0) {
-      setComplaints(DEFAULT_SAMPLE_COMPLAINTS);
+  const refreshTickets = async () => {
+    if (!customer?.id) return;
+    setLoadingTickets(true);
+    setTicketsError('');
+    try {
+      const res = await listCustomerTicketsApi();
+      const rows = Array.isArray(res?.data) ? res.data : [];
+      setComplaints(rows.map(mapCustomerTicket).filter(Boolean));
+      setTicketsLoaded(true);
+    } catch (err) {
+      setTicketsError(err?.message || 'Could not load your tickets. Please try again.');
+    } finally {
+      setLoadingTickets(false);
     }
-  }, []);
+  };
+
+  useEffect(() => {
+    if (!customer?.id) {
+      setComplaints([]);
+      setTicketsLoaded(false);
+      setTicketsError('');
+      setActiveTicketDetail(null);
+      return;
+    }
+    if (activeTab === 'tickets') {
+      refreshTickets();
+    }
+  }, [customer?.id, activeTab]);
 
   // Profile Form State (email is fixed/readOnly)
   const [profileForm, setProfileForm] = useState({
@@ -219,18 +290,46 @@ export default function CustomerDashboard() {
   const [activeTicketId, setActiveTicketId] = useState(null);
 
   const activeTicket = useMemo(
-    () => complaints.find((t) => t.id === activeTicketId) || null,
-    [complaints, activeTicketId]
+    () =>
+      activeTicketDetail ||
+      complaints.find((t) => t.id === activeTicketId || t.dbId === activeTicketId) ||
+      null,
+    [activeTicketDetail, complaints, activeTicketId]
   );
 
+  const handleOpenTicket = async (ticketIdOrNumber) => {
+    setActiveTicketId(ticketIdOrNumber);
+    const localMatch = complaints.find(
+      (t) => t.id === ticketIdOrNumber || t.dbId === ticketIdOrNumber
+    );
+    if (!localMatch?.dbId) return;
+    try {
+      const res = await getCustomerTicketApi(localMatch.dbId);
+      if (res?.data) {
+        setActiveTicketDetail(mapCustomerTicket(res.data));
+      }
+    } catch {
+      // Keep summary card data if detail fetch fails
+    }
+  };
+
+  const handleCloseTicket = () => {
+    setActiveTicketId(null);
+    setActiveTicketDetail(null);
+  };
+
   // KPIs
-  const totalSpent = useMemo(
-    () =>
-      orders
-        .filter((o) => o.status !== 'Cancelled')
-        .reduce((sum, o) => sum + (Number(o.total) || 0), 0),
-    [orders]
-  );
+  const totalSpent = useMemo(() => {
+    if (!ordersLoaded) return dashboardCounts.totalSpent;
+    return orders
+      .filter((o) => o.status !== 'Cancelled')
+      .reduce((sum, o) => sum + (Number(o.total) || 0), 0);
+  }, [orders, ordersLoaded, dashboardCounts.totalSpent]);
+
+  const ordersCountDisplay = ordersLoaded ? orders.length : dashboardCounts.ordersCount;
+  const wishlistCountDisplay = wishlistLoaded ? wishlistItems.length : dashboardCounts.wishlistCount;
+  const addressesCountDisplay = addressesLoaded ? addresses.length : dashboardCounts.addressesCount;
+  const ticketsCountDisplay = ticketsLoaded ? complaints.length : dashboardCounts.ticketsCount;
   const defaultAddress = addressesLoaded
     ? addresses[0] || null
     : customer?.defaultAddress || null;
@@ -433,59 +532,65 @@ export default function CustomerDashboard() {
     addToast('success', 'Review Submitted', 'Thank you! Your review is now live on the product page.');
   };
 
-  const handleSubmitComplaint = (complaintForm) => {
-    const orderId = complaintModal.order?.id;
+  const handleSubmitComplaint = async (complaintForm) => {
+    const order = complaintModal.order;
+    const orderId = order?.id;
     if (!orderId) return;
     if (!complaintForm.description.trim()) {
       addToast('error', 'Message Required', 'Please briefly explain the issue.');
       return;
     }
-    const ticketId = `TKT-${Math.floor(1000 + Math.random() * 9000)}`;
-    const nowStr = formatDateTime();
-    const newTicket = {
-      id: ticketId,
-      orderId,
-      affectedItem: complaintForm.affectedItem || 'Entire Order',
-      category: complaintForm.category,
-      description: complaintForm.description.trim(),
-      attachments: complaintForm.attachments || [],
-      status: 'Open',
-      createdAt: nowStr,
-      timelogs: [
-        {
-          id: `log-${Date.now()}`,
-          status: 'Open',
-          actor: customer?.name || 'Customer',
-          message: `Ticket raised for Order ${orderId} - ${complaintForm.category}.`,
-          timestamp: nowStr,
-          attachments: complaintForm.attachments || [],
-        },
-      ],
-    };
-    setComplaints((prev) => [newTicket, ...prev]);
-    setComplaintModal({ open: false, order: null });
-    addToast('success', 'Ticket Raised', `Ticket ${ticketId} created for Order ${orderId}.`);
+    const affectedItem = complaintForm.affectedItem || 'Entire Order';
+    const subject =
+      affectedItem !== 'Entire Order'
+        ? `${complaintForm.category} (${affectedItem})`
+        : complaintForm.category;
+    try {
+      const res = await createCustomerTicketApi({
+        orderId: order.dbId || null,
+        subject,
+        category: complaintForm.category,
+        message: complaintForm.description.trim(),
+        attachments: complaintForm.attachments || [],
+      });
+      const created = mapCustomerTicket(res?.data);
+      if (created) {
+        setComplaints((prev) => [created, ...prev]);
+      }
+      setDashboardCounts((prev) => ({
+        ...prev,
+        ticketsCount: prev.ticketsCount + 1,
+      }));
+      setComplaintModal({ open: false, order: null });
+      addToast(
+        'success',
+        'Ticket Raised',
+        `Ticket ${created?.id || ''} created for Order ${orderId}.`
+      );
+    } catch (err) {
+      addToast('error', 'Ticket Error', err?.message || 'Could not submit ticket.');
+    }
   };
 
-  const handleAddTicketReply = ({ message, attachments }) => {
-    if (!activeTicket) return;
-    const nowStr = formatDateTime();
-    const newLog = {
-      id: `log-${Date.now()}`,
-      status: activeTicket.status,
-      actor: customer?.name || 'Customer',
-      message,
-      attachments: attachments || [],
-      timestamp: nowStr,
-    };
-    setComplaints((prev) =>
-      prev.map((t) =>
-        t.id === activeTicket.id
-          ? { ...t, timelogs: [...getTicketTimelogs(t), newLog] }
-          : t
-      )
-    );
-    addToast('success', 'Update Added', 'Your message has been added to the ticket timelog.');
+  const handleAddTicketReply = async ({ message, attachments }) => {
+    if (!activeTicket?.dbId) return;
+    try {
+      await replyCustomerTicketApi(activeTicket.dbId, {
+        body: message,
+        attachments: attachments || [],
+      });
+      const detailRes = await getCustomerTicketApi(activeTicket.dbId);
+      if (detailRes?.data) {
+        const updated = mapCustomerTicket(detailRes.data);
+        setActiveTicketDetail(updated);
+        setComplaints((prev) =>
+          prev.map((t) => (t.dbId === updated.dbId ? updated : t))
+        );
+      }
+      addToast('success', 'Update Added', 'Your message has been added to the ticket timelog.');
+    } catch (err) {
+      addToast('error', 'Reply Error', err?.message || 'Could not send reply.');
+    }
   };
 
   // Wishlist Handlers
@@ -502,6 +607,10 @@ export default function CustomerDashboard() {
     try {
       const res = await toggleWishlistApi(productId);
       setWishlistItems((prev) => prev.filter((item) => item.id !== productId));
+      setDashboardCounts((prev) => ({
+        ...prev,
+        wishlistCount: Math.max(0, prev.wishlistCount - 1),
+      }));
       addToast('info', 'Removed from Wishlist', res?.message || 'Removed from wishlist.');
     } catch (err) {
       addToast('error', 'Wishlist Error', err?.message || 'Could not remove item from wishlist.');
@@ -556,11 +665,11 @@ export default function CustomerDashboard() {
   };
 
   const sidebarItems = [
-    { id: 'orders', label: 'My Orders', icon: Package, ...(ordersLoaded ? { count: orders.length } : {}) },
-    { id: 'wishlist', label: 'Wishlist', icon: Heart, ...(wishlistLoaded ? { count: wishlistItems.length } : {}) },
-    { id: 'tickets', label: 'Raised Tickets', icon: Ticket, count: complaints.length },
+    { id: 'orders', label: 'My Orders', icon: Package, ...(ordersLoaded || countsLoaded ? { count: ordersCountDisplay } : {}) },
+    { id: 'wishlist', label: 'Wishlist', icon: Heart, ...(wishlistLoaded || countsLoaded ? { count: wishlistCountDisplay } : {}) },
+    { id: 'tickets', label: 'Raised Tickets', icon: Ticket, ...(ticketsLoaded || countsLoaded ? { count: ticketsCountDisplay } : {}) },
     { id: 'profile', label: 'Profile Details', icon: User },
-    { id: 'addresses', label: 'Saved Addresses', icon: MapPin, ...(addressesLoaded ? { count: addresses.length } : {}) },
+    { id: 'addresses', label: 'Saved Addresses', icon: MapPin, ...(addressesLoaded || countsLoaded ? { count: addressesCountDisplay } : {}) },
     { id: 'security', label: 'Security', icon: Shield },
   ];
 
@@ -591,22 +700,22 @@ export default function CustomerDashboard() {
 
         <div className="cf-cust-stats-strip">
           <div className="cf-cust-stat-item">
-            <span className="cf-cust-stat-val">{orders.length}</span>
+            <span className="cf-cust-stat-val">{ordersLoaded || countsLoaded ? ordersCountDisplay : '—'}</span>
             <span className="cf-cust-stat-label">Orders</span>
           </div>
           <div className="cf-cust-stat-divider" />
           <div className="cf-cust-stat-item">
-            <span className="cf-cust-stat-val">₹{totalSpent.toLocaleString('en-IN')}</span>
+            <span className="cf-cust-stat-val">{ordersLoaded || countsLoaded ? `₹${totalSpent.toLocaleString('en-IN')}` : '—'}</span>
             <span className="cf-cust-stat-label">Total Spent</span>
           </div>
           <div className="cf-cust-stat-divider" />
           <div className="cf-cust-stat-item">
-            <span className="cf-cust-stat-val">{wishlistItems.length}</span>
+            <span className="cf-cust-stat-val">{wishlistLoaded || countsLoaded ? wishlistCountDisplay : '—'}</span>
             <span className="cf-cust-stat-label">Wishlist</span>
           </div>
           <div className="cf-cust-stat-divider" />
           <div className="cf-cust-stat-item">
-            <span className="cf-cust-stat-val">{complaints.length}</span>
+            <span className="cf-cust-stat-val">{ticketsLoaded || countsLoaded ? ticketsCountDisplay : '—'}</span>
             <span className="cf-cust-stat-label">Tickets</span>
           </div>
           <div className="cf-cust-stat-divider" />
@@ -669,7 +778,7 @@ export default function CustomerDashboard() {
                 navigate(`/product/${productId}?view=user-review#cf-reviews-anchor`)
               }
               onOpenComplaint={(order) => setComplaintModal({ open: true, order })}
-              onOpenTicket={setActiveTicketId}
+              onOpenTicket={handleOpenTicket}
               onViewReceipt={handleViewReceipt}
               onCancelOrder={(order) => setCancelModal({ open: true, order })}
               onBuyAgain={handleBuyAgain}
@@ -691,7 +800,10 @@ export default function CustomerDashboard() {
           {activeTab === 'tickets' && (
             <TicketsTab
               complaints={complaints}
-              onOpenTicket={setActiveTicketId}
+              loading={loadingTickets}
+              error={ticketsError}
+              onRetry={refreshTickets}
+              onOpenTicket={handleOpenTicket}
               onGoToOrders={() => handleTabChange('orders')}
             />
           )}
@@ -750,7 +862,7 @@ export default function CustomerDashboard() {
         onCloseCancel={() => setCancelModal({ open: false, order: null })}
         onConfirmCancel={handleConfirmCancelOrder}
         activeTicket={activeTicket}
-        onCloseTicket={() => setActiveTicketId(null)}
+        onCloseTicket={handleCloseTicket}
         onAddTicketReply={handleAddTicketReply}
       />
     </div>

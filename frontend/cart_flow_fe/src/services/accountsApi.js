@@ -130,6 +130,13 @@ export function deleteAddressApi(id) {
   });
 }
 
+export function getCustomerDashboardCountsApi() {
+  return apiRequest('/dashboard/counts/', {
+    method: 'GET',
+    authScope: 'customer',
+  });
+}
+
 export function listAdminUsersApi(params = {}) {
   const qs = new URLSearchParams(params).toString();
   return apiRequest(`/admin/users/${qs ? `?${qs}` : ''}`, {

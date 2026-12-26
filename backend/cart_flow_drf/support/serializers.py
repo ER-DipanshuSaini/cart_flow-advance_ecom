@@ -37,18 +37,21 @@ class TicketMessageSerializer(serializers.ModelSerializer):
 
 
 class SupportTicketListSerializer(serializers.ModelSerializer):
+    customer_id = serializers.IntegerField(source="user.id", read_only=True)
     customer_name = serializers.CharField(source="user.full_name", read_only=True)
     customer_email = serializers.EmailField(source="user.email", read_only=True)
     order_number = serializers.CharField(
         source="order.order_number", read_only=True, default=None
     )
     message_count = serializers.IntegerField(source="messages.count", read_only=True)
+    description = serializers.SerializerMethodField()
 
     class Meta:
         model = SupportTicket
         fields = [
             "id",
             "ticket_number",
+            "customer_id",
             "customer_name",
             "customer_email",
             "order",
@@ -57,9 +60,14 @@ class SupportTicketListSerializer(serializers.ModelSerializer):
             "category",
             "status",
             "message_count",
+            "description",
             "created_at",
             "updated_at",
         ]
+
+    def get_description(self, obj):
+        msgs = sorted(obj.messages.all(), key=lambda m: m.created_at)
+        return msgs[0].body if msgs else obj.subject
 
 
 class SupportTicketDetailSerializer(SupportTicketListSerializer):

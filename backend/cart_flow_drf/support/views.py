@@ -1,5 +1,5 @@
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Count, Q
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 
@@ -18,7 +18,9 @@ from .serializers import (
     _save_uploaded_attachments,
 )
 
-IsSupportAdmin = require_admin_roles(User.AdminRole.SUPPORT_LEAD)
+IsSupportAdmin = require_admin_roles(
+    User.AdminRole.SUPPORT_LEAD, User.AdminRole.ORDERS_LOGISTICS
+)
 
 
 def _create_ticket_reply(ticket, request):
@@ -95,18 +97,48 @@ class AdminTicketViewSet(viewsets.ModelViewSet):
             "messages__sender", "messages__attachments"
         )
         ticket_status = self.request.query_params.get("status")
+        category = self.request.query_params.get("category")
         search = self.request.query_params.get("search", "").strip()
 
         if ticket_status and ticket_status != "all":
             qs = qs.filter(status=ticket_status)
+        if category and category != "all":
+            qs = qs.filter(category=category)
         if search:
             qs = qs.filter(
                 Q(ticket_number__icontains=search)
                 | Q(subject__icontains=search)
+                | Q(user__first_name__icontains=search)
+                | Q(user__last_name__icontains=search)
                 | Q(user__email__icontains=search)
                 | Q(order__order_number__icontains=search)
             )
         return qs
+
+    @action(detail=False, methods=["get"])
+    def counts(self, request):
+        agg = SupportTicket.objects.aggregate(
+            total=Count("id"),
+            open_count=Count("id", filter=Q(status=SupportTicket.Status.OPEN)),
+            in_progress_count=Count("id", filter=Q(status=SupportTicket.Status.IN_PROGRESS)),
+            resolved_count=Count(
+                "id",
+                filter=Q(
+                    status__in=[
+                        SupportTicket.Status.RESOLVED,
+                        SupportTicket.Status.CLOSED,
+                    ]
+                ),
+            ),
+        )
+        return api_success(
+            data={
+                "total": int(agg["total"] or 0),
+                "open_count": int(agg["open_count"] or 0),
+                "in_progress_count": int(agg["in_progress_count"] or 0),
+                "resolved_count": int(agg["resolved_count"] or 0),
+            }
+        )
 
     @action(detail=True, methods=["post"])
     def reply(self, request, pk=None):

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Ticket,
@@ -23,19 +23,21 @@ import {
   Select,
   Table,
   ToastContainer,
+  WaveLoader,
 } from '../../components/ui';
 import ActivityTimeline from '../../components/common/ActivityTimeline';
 import TicketAttachments from '../../components/common/TicketAttachments';
 import { useToasts } from '../../hooks/useToasts';
 import {
-  loadAdminCustomers,
-  saveAdminCustomers,
-  syncUpdatedCustomerToStore,
-} from '../../data/adminCustomers';
-import { loadAdminOrders } from '../../data/adminOrders';
+  getAdminTicketApi,
+  getAdminTicketCountsApi,
+  listAdminTicketsApi,
+  mapCustomerTicket,
+  replyAdminTicketApi,
+  updateAdminTicketStatusApi,
+} from '../../services/supportApi';
 import {
   COMPLAINT_CATEGORIES,
-  formatDateTime,
   getTicketBadgeVariant,
   getTicketTimelogs,
 } from '../../data/customerDefaults';
@@ -47,8 +49,18 @@ export default function AdminTicketsPage() {
   const navigate = useNavigate();
   const { toasts, addToast, removeToast } = useToasts(3200);
 
-  const [customers, setCustomers] = useState(loadAdminCustomers);
-  const [adminOrders] = useState(loadAdminOrders);
+  const [tickets, setTickets] = useState([]);
+  const [totalTicketsCount, setTotalTicketsCount] = useState(0);
+  const [loadingTickets, setLoadingTickets] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [loadingCounts, setLoadingCounts] = useState(true);
+  const [hasLoadedCounts, setHasLoadedCounts] = useState(false);
+  const [metrics, setMetrics] = useState({
+    total: 0,
+    openCount: 0,
+    progressCount: 0,
+    resolvedCount: 0,
+  });
 
   // Filters & Pagination
   const [searchQuery, setSearchQuery] = useState('');
@@ -58,45 +70,62 @@ export default function AdminTicketsPage() {
   const [pageSize, setPageSize] = useState(10);
 
   // Active Ticket Resolution Modal
-  const [selectedTicketRef, setSelectedTicketRef] = useState(null);
+  const [activeTicket, setActiveTicket] = useState(null);
   const [ticketReply, setTicketReply] = useState('');
   const [replyAttachments, setReplyAttachments] = useState([]);
+  const [savingAction, setSavingAction] = useState(false);
   const fileInputRef = useRef(null);
   const logsScrollRef = useRef(null);
 
-  // Flatten all customer tickets into a unified queue
-  const allTickets = useMemo(() => {
-    const rows = [];
-    customers.forEach((cust) => {
-      (cust.tickets || []).forEach((t) => {
-        rows.push({
-          ...t,
-          customerId: cust.id,
-          customerName: cust.name,
-          customerEmail: cust.email,
+  const fetchCounts = () => {
+    setLoadingCounts(true);
+    getAdminTicketCountsApi()
+      .then((res) => {
+        const d = res?.data || {};
+        setMetrics({
+          total: Number(d.total || 0),
+          openCount: Number(d.open_count || 0),
+          progressCount: Number(d.in_progress_count || 0),
+          resolvedCount: Number(d.resolved_count || 0),
         });
+        setHasLoadedCounts(true);
+      })
+      .catch(() => {})
+      .finally(() => {
+        setLoadingCounts(false);
       });
-    });
-    return rows.sort((a, b) => {
-      const ta = new Date(a.createdAt || 0).getTime() || 0;
-      const tb = new Date(b.createdAt || 0).getTime() || 0;
-      return tb - ta;
-    });
-  }, [customers]);
+  };
 
-  const metrics = useMemo(() => {
-    const openCount = allTickets.filter((t) => (t.status || 'Open') === 'Open').length;
-    const progressCount = allTickets.filter((t) => t.status === 'In Progress').length;
-    const resolvedCount = allTickets.filter(
-      (t) => t.status === 'Resolved' || t.status === 'Closed'
-    ).length;
-    return {
-      total: allTickets.length,
-      openCount,
-      progressCount,
-      resolvedCount,
-    };
-  }, [allTickets]);
+  const fetchTickets = () => {
+    setLoadingTickets(true);
+    setLoadError('');
+    listAdminTicketsApi({
+      ...(currentPage > 1 ? { page: currentPage } : {}),
+      ...(pageSize !== 10 ? { page_size: pageSize } : {}),
+      status: statusFilter,
+      category: categoryFilter,
+      search: searchQuery.trim(),
+    })
+      .then((res) => {
+        const rows = Array.isArray(res?.data) ? res.data : [];
+        setTickets(rows.map(mapCustomerTicket).filter(Boolean));
+        setTotalTicketsCount(Number(res?.meta?.count ?? rows.length));
+      })
+      .catch((err) => {
+        setLoadError(err?.message || 'Could not load support tickets. Please try again.');
+      })
+      .finally(() => {
+        setLoadingTickets(false);
+      });
+  };
+
+  useEffect(() => {
+    fetchCounts();
+  }, []);
+
+  useEffect(() => {
+    fetchTickets();
+  }, [currentPage, pageSize, statusFilter, categoryFilter, searchQuery]);
 
   const hasActiveFilters =
     searchQuery.trim() !== '' || statusFilter !== 'all' || categoryFilter !== 'all';
@@ -108,115 +137,45 @@ export default function AdminTicketsPage() {
     setCurrentPage(1);
   };
 
-  const filteredTickets = useMemo(() => {
-    return allTickets.filter((t) => {
-      if (statusFilter !== 'all' && (t.status || 'Open') !== statusFilter) return false;
-      if (categoryFilter !== 'all' && t.category !== categoryFilter) return false;
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase();
-        return (
-          String(t.id || '').toLowerCase().includes(q) ||
-          String(t.orderId || '').toLowerCase().includes(q) ||
-          String(t.customerName || '').toLowerCase().includes(q) ||
-          String(t.category || '').toLowerCase().includes(q) ||
-          String(t.description || '').toLowerCase().includes(q)
-        );
+  const openTicketModal = async (ticket) => {
+    setActiveTicket(ticket);
+    setTicketReply('');
+    setReplyAttachments([]);
+    if (!ticket?.dbId) return;
+    try {
+      const res = await getAdminTicketApi(ticket.dbId);
+      if (res?.data) {
+        setActiveTicket(mapCustomerTicket(res.data));
       }
-      return true;
-    });
-  }, [allTickets, searchQuery, statusFilter, categoryFilter]);
-
-  const paginatedTickets = useMemo(() => {
-    const start = (currentPage - 1) * pageSize;
-    return filteredTickets.slice(start, start + pageSize);
-  }, [filteredTickets, currentPage, pageSize]);
-
-  const activeTicket = useMemo(() => {
-    if (!selectedTicketRef) return null;
-    return (
-      allTickets.find(
-        (t) => t.id === selectedTicketRef.id && t.customerId === selectedTicketRef.customerId
-      ) || null
-    );
-  }, [allTickets, selectedTicketRef]);
-
-  const matchedOrderForActive = useMemo(() => {
-    if (!activeTicket?.orderId) return null;
-    const raw = String(activeTicket.orderId).replace(/^CF-/i, 'ORD-');
-    return (
-      adminOrders.find(
-        (o) =>
-          String(o.id).toLowerCase() === String(activeTicket.orderId).toLowerCase() ||
-          String(o.id).toLowerCase() === raw.toLowerCase()
-      ) || null
-    );
-  }, [adminOrders, activeTicket]);
-
-  const openTicketModal = (ticket) => {
-    setSelectedTicketRef({ id: ticket.id, customerId: ticket.customerId });
-    setTicketReply('');
-    setReplyAttachments([]);
-  };
-
-  const closeTicketModal = () => {
-    setSelectedTicketRef(null);
-    setTicketReply('');
-    setReplyAttachments([]);
-  };
-
-  const commitTicketLog = (nextStatus, message, attachments = []) => {
-    if (!activeTicket) return;
-    const timestamp = formatDateTime();
-    const newLog = {
-      id: `log-adm-${Date.now()}`,
-      status: nextStatus,
-      actor: 'CartFlow Support (Admin)',
-      message,
-      timestamp,
-      attachments,
-    };
-
-    let updatedCustRecord = null;
-    const nextCustomers = customers.map((cust) => {
-      if (cust.id !== activeTicket.customerId) return cust;
-      const existingLogs = getTicketTimelogs(activeTicket);
-      const updatedTickets = (cust.tickets || []).map((t) =>
-        t.id === activeTicket.id
-          ? {
-            ...t,
-            status: nextStatus,
-            timelogs: [...existingLogs, newLog],
-          }
-          : t
-      );
-      updatedCustRecord = {
-        ...cust,
-        tickets: updatedTickets,
-        activity: [
-          {
-            id: `act-tkt-${Date.now()}`,
-            title: `Ticket ${activeTicket.id} Updated (${nextStatus})`,
-            description: newLog.message,
-            timestamp,
-            tone: 'ticket',
-          },
-          ...(cust.activity || []),
-        ],
-      };
-      return updatedCustRecord;
-    });
-
-    setCustomers(nextCustomers);
-    saveAdminCustomers(nextCustomers);
-    if (updatedCustRecord) {
-      syncUpdatedCustomerToStore(updatedCustRecord);
+    } catch {
+      // Keep summary card data if detail fetch fails
     }
   };
 
-  const handleStatusChange = (nextStatus) => {
-    if (!activeTicket || nextStatus === (activeTicket.status || 'Open')) return;
-    commitTicketLog(nextStatus, `Ticket status updated to ${nextStatus}.`, []);
-    addToast('success', 'Status Updated', `${activeTicket.id} marked as ${nextStatus}.`);
+  const closeTicketModal = () => {
+    setActiveTicket(null);
+    setTicketReply('');
+    setReplyAttachments([]);
+  };
+
+  const handleStatusChange = async (nextStatus) => {
+    if (!activeTicket?.dbId || nextStatus === (activeTicket.status || 'Open')) return;
+    setSavingAction(true);
+    try {
+      await updateAdminTicketStatusApi(activeTicket.dbId, nextStatus);
+      const detailRes = await getAdminTicketApi(activeTicket.dbId);
+      if (detailRes?.data) {
+        const updated = mapCustomerTicket(detailRes.data);
+        setActiveTicket(updated);
+        setTickets((prev) => prev.map((t) => (t.dbId === updated.dbId ? updated : t)));
+      }
+      fetchCounts();
+      addToast('success', 'Status Updated', `${activeTicket.id} marked as ${nextStatus}.`);
+    } catch (err) {
+      addToast('error', 'Update Failed', err?.message || 'Could not update ticket status.');
+    } finally {
+      setSavingAction(false);
+    }
   };
 
   const handleFilesSelected = (e) => {
@@ -245,6 +204,7 @@ export default function AdminTicketsPage() {
           ...prev,
           {
             id: `${Date.now()}-${Math.random()}`,
+            file,
             url: ev.target.result,
             name: file.name,
             type: isVideo ? 'video' : 'image',
@@ -256,21 +216,33 @@ export default function AdminTicketsPage() {
     e.target.value = '';
   };
 
-  const handleSendReply = (e) => {
+  const handleSendReply = async (e) => {
     e.preventDefault();
-    if (!activeTicket) return;
+    if (!activeTicket?.dbId || savingAction) return;
     const trimmedReply = ticketReply.trim();
     if (!trimmedReply && replyAttachments.length === 0) return;
 
-    const currentStatus = activeTicket.status || 'Open';
-    commitTicketLog(
-      currentStatus,
-      trimmedReply || 'Shared supporting media attachment.',
-      replyAttachments
-    );
-    setTicketReply('');
-    setReplyAttachments([]);
-    addToast('success', 'Reply Sent', `Message added to ${activeTicket.id}.`);
+    setSavingAction(true);
+    try {
+      await replyAdminTicketApi(activeTicket.dbId, {
+        body: trimmedReply || 'Shared supporting media attachment.',
+        attachments: replyAttachments,
+      });
+      const detailRes = await getAdminTicketApi(activeTicket.dbId);
+      if (detailRes?.data) {
+        const updated = mapCustomerTicket(detailRes.data);
+        setActiveTicket(updated);
+        setTickets((prev) => prev.map((t) => (t.dbId === updated.dbId ? updated : t)));
+      }
+      fetchCounts();
+      setTicketReply('');
+      setReplyAttachments([]);
+      addToast('success', 'Reply Sent', `Message added to ${activeTicket.id}.`);
+    } catch (err) {
+      addToast('error', 'Reply Failed', err?.message || 'Could not send reply.');
+    } finally {
+      setSavingAction(false);
+    }
   };
 
   const columns = [
@@ -401,31 +373,35 @@ export default function AdminTicketsPage() {
           value={metrics.total}
           subtext="All customer complaints"
           icon={Ticket}
+          loading={loadingCounts && !hasLoadedCounts}
         />
         <MetricCard
           title="Open"
           value={metrics.openCount}
           subtext="Awaiting first response"
           icon={MessageSquareWarning}
+          loading={loadingCounts && !hasLoadedCounts}
         />
         <MetricCard
           title="In Progress"
           value={metrics.progressCount}
           subtext="Under active review"
           icon={Clock}
+          loading={loadingCounts && !hasLoadedCounts}
         />
         <MetricCard
           title="Resolved"
           value={metrics.resolvedCount}
           subtext="Completed & closed"
           icon={CheckCircle2}
+          loading={loadingCounts && !hasLoadedCounts}
         />
       </div>
 
       <Card>
         <Card.Header
           title="Complaints & Tickets Queue"
-          subtitle={`${filteredTickets.length} ticket(s)`}
+          subtitle={`${totalTicketsCount} ticket(s)`}
           action={
             hasActiveFilters && (
               <Button size="sm" variant="outline" icon={X} onClick={clearFilters}>
@@ -474,25 +450,37 @@ export default function AdminTicketsPage() {
         </div>
 
         <Card.Body style={{ padding: 0 }}>
-          <Table
-            className="is-embedded"
-            columns={columns}
-            data={paginatedTickets}
-            keyField="id"
-            onRowClick={openTicketModal}
-            emptyMessage="No support tickets match your current filters."
-            pagination={{
-              currentPage,
-              pageSize,
-              totalItems: filteredTickets.length,
-              pageSizeOptions: [10, 20, 50, 100],
-              onPageChange: setCurrentPage,
-              onPageSizeChange: (newSize) => {
-                setPageSize(newSize);
-                setCurrentPage(1);
-              },
-            }}
-          />
+          {loadingTickets ? (
+            <div style={{ padding: '3rem 1.5rem', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.85rem', color: 'var(--cf-text-muted)' }}>
+              <WaveLoader size="md" variant="primary" />
+              <span style={{ fontSize: '0.86rem', fontWeight: 500 }}>Loading support tickets...</span>
+            </div>
+          ) : loadError ? (
+            <div style={{ padding: '2.5rem 1.5rem', textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.75rem' }}>
+              <span style={{ fontSize: '0.9rem', color: 'var(--cf-text-muted)' }}>{loadError}</span>
+              <Button size="sm" variant="primary" onClick={fetchTickets}>Retry</Button>
+            </div>
+          ) : (
+            <Table
+              className="is-embedded"
+              columns={columns}
+              data={tickets}
+              keyField="dbId"
+              onRowClick={openTicketModal}
+              emptyMessage="No support tickets match your current filters."
+              pagination={{
+                currentPage,
+                pageSize,
+                totalItems: totalTicketsCount,
+                pageSizeOptions: [10, 20, 50, 100],
+                onPageChange: setCurrentPage,
+                onPageSizeChange: (newSize) => {
+                  setPageSize(newSize);
+                  setCurrentPage(1);
+                },
+              }}
+            />
+          )}
         </Card.Body>
       </Card>
 
@@ -551,16 +539,16 @@ export default function AdminTicketsPage() {
                 </div>
                 <div className="cf-admin-ticket-info-row">
                   <span>Order</span>
-                  {matchedOrderForActive ? (
+                  {activeTicket.orderDbId ? (
                     <button
                       type="button"
                       className="cf-admin-order-customer-link"
                       onClick={() => {
                         closeTicketModal();
-                        navigate(`/admin/orders/${matchedOrderForActive.id}`);
+                        navigate(`/admin/orders/${activeTicket.orderDbId}`);
                       }}
                     >
-                      <span>#{matchedOrderForActive.id}</span>
+                      <span>#{activeTicket.orderId}</span>
                       <ExternalLink size={12} />
                     </button>
                   ) : (

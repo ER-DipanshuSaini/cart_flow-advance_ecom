@@ -95,8 +95,8 @@ export default function AdminOrdersPage() {
     setLoadingOrders(true);
     setLoadError('');
     listAdminOrdersApi({
-      page: currentPage,
-      page_size: pageSize,
+      ...(currentPage > 1 ? { page: currentPage } : {}),
+      ...(pageSize !== 10 ? { page_size: pageSize } : {}),
       status: statusFilter,
       payment_status: paymentFilter,
       search: searchQuery.trim(),

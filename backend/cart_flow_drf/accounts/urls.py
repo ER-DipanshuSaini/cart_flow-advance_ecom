@@ -7,6 +7,7 @@ from .views import (
     AdminUserViewSet,
     ChangePasswordView,
     CustomerAddressViewSet,
+    CustomerDashboardCountsView,
     CustomerLoginView,
     CustomerRegisterView,
     ForgotPasswordResetView,
@@ -35,5 +36,6 @@ urlpatterns = [
     path("auth/refresh/", TokenRefreshAPIView.as_view(), name="token-refresh"),
     path("auth/me/", MeProfileView.as_view(), name="auth-me"),
     path("auth/change-password/", ChangePasswordView.as_view(), name="change-password"),
+    path("dashboard/counts/", CustomerDashboardCountsView.as_view(), name="customer-dashboard-counts"),
     path("", include(router.urls)),
 ]

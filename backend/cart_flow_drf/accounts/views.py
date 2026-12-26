@@ -1,4 +1,4 @@
-from django.db.models import Q
+from django.db.models import Count, Q, Sum
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import AllowAny
@@ -223,6 +223,34 @@ class ChangePasswordView(APIView):
         request.user.set_password(serializer.validated_data["new_password"])
         request.user.save(update_fields=["password", "updated_at"])
         return api_success(data=None, message="Password updated successfully.")
+
+
+class CustomerDashboardCountsView(APIView):
+    permission_classes = [IsActiveCustomer]
+
+    def get(self, request):
+        from catalog.models import WishlistItem
+        from orders.models import Order
+        from support.models import SupportTicket
+
+        orders_agg = Order.objects.filter(user=request.user).aggregate(
+            count=Count("id"),
+            total_spent=Sum("total", filter=~Q(status=Order.Status.CANCELLED)),
+        )
+        wishlist_count = WishlistItem.objects.filter(user=request.user).count()
+        addresses_count = CustomerAddress.objects.filter(user=request.user).count()
+        tickets_count = SupportTicket.objects.filter(user=request.user).count()
+
+        return api_success(
+            data={
+                "orders_count": int(orders_agg["count"] or 0),
+                "total_spent": f"{orders_agg['total_spent'] or 0:.2f}",
+                "wishlist_count": wishlist_count,
+                "addresses_count": addresses_count,
+                "tickets_count": tickets_count,
+            },
+            message="Dashboard counts fetched.",
+        )
 
 
 class CustomerAddressViewSet(viewsets.ModelViewSet):
