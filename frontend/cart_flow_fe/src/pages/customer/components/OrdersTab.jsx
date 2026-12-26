@@ -10,7 +10,8 @@ import {
   MessageSquareWarning,
   XCircle,
   Ticket,
-  AlertCircle
+  AlertCircle,
+  RotateCcw
 } from 'lucide-react';
 import { Button, Badge, Pagination, WaveLoader } from '../../../components/ui';
 import { StarRatingDisplay } from '../../../components/ui/Reviews/ProductReviews';
@@ -26,6 +27,13 @@ const FULFILLMENT_STAGES = [
   { step: 2, label: 'Package' },
   { step: 3, label: 'Dispatch' },
   { step: 4, label: 'Delivered' },
+];
+
+const RETURN_STAGES = [
+  { step: 4, label: 'Delivered' },
+  { step: 5, label: 'Return Initiated' },
+  { step: 6, label: 'Return Pickup' },
+  { step: 7, label: 'Return Complete' },
 ];
 
 export default function OrdersTab({
@@ -111,17 +119,20 @@ export default function OrdersTab({
                     </div>
                   </div>
 
-                  {/* Fulfillment Tracker (always shown, including Cancelled stage) */}
+                  {/* Fulfillment / Return Tracker */}
                   <div className="cf-order-timeline-box">
                     {(() => {
                       const isCancelled = order.status === 'Cancelled';
+                      const isReturn = ['Return Initiated', 'Return Pickup', 'Return Complete'].includes(order.status);
                       const stageLimit = order.currentStage || 1;
                       const stepsToShow = isCancelled
                         ? [
                             ...FULFILLMENT_STAGES.filter((s) => s.step <= stageLimit),
                             { step: 'cancelled', label: 'Cancelled', isCancelled: true },
                           ]
-                        : FULFILLMENT_STAGES;
+                        : isReturn
+                          ? RETURN_STAGES
+                          : FULFILLMENT_STAGES;
 
                       return (
                         <div className="cf-timeline-steps">
@@ -139,11 +150,21 @@ export default function OrdersTab({
 
                             const isDone = stageLimit >= s.step;
                             const isCurrent = !isCancelled && stageLimit === s.step;
+                            const returnToneClass =
+                              isReturn && s.step >= 5
+                                ? isDone
+                                  ? order.status === 'Return Complete' && s.step === 7
+                                    ? 'is-done'
+                                    : 'is-return-active'
+                                  : ''
+                                : isDone
+                                  ? 'is-done'
+                                  : '';
 
                             return (
                               <div
                                 key={s.step}
-                                className={`cf-timeline-node ${isDone ? 'is-done' : ''} ${
+                                className={`cf-timeline-node ${returnToneClass} ${
                                   isCurrent ? 'is-current' : ''
                                 }`}
                               >
@@ -166,6 +187,18 @@ export default function OrdersTab({
                             Order Cancelled
                             {order.cancelReason ? ` • ${order.cancelReason}` : ''}
                           </span>
+                        </>
+                      ) : ['Return Initiated', 'Return Pickup', 'Return Complete'].includes(order.status) ? (
+                        <>
+                          <RotateCcw
+                            size={15}
+                            color={
+                              order.status === 'Return Complete'
+                                ? 'var(--cf-accent-primary)'
+                                : 'var(--cf-accent-warning, #d97706)'
+                            }
+                          />
+                          <span>{order.courier}</span>
                         </>
                       ) : (
                         <>

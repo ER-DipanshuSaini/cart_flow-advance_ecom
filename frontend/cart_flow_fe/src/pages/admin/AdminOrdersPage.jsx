@@ -26,19 +26,21 @@ import {
   MetricCard,
   Select,
   Table,
+  WaveLoader,
 } from '../../components/ui';
 import RangePills from '../../components/common/RangePills';
 import {
   ORDER_STATUSES,
   getOrderStatusMeta,
-  loadAdminOrders,
-  saveAdminOrders,
 } from '../../data/adminOrders';
+import { listAdminOrdersApi, mapAdminOrder } from '../../services/ordersApi';
 import './AdminConsole.css';
 
 export default function AdminOrdersPage() {
   const navigate = useNavigate();
-  const [orders] = useState(loadAdminOrders);
+  const [orders, setOrders] = useState([]);
+  const [loadingOrders, setLoadingOrders] = useState(true);
+  const [loadError, setLoadError] = useState('');
 
   // Filters & Pagination
   const [searchQuery, setSearchQuery] = useState('');
@@ -48,9 +50,25 @@ export default function AdminOrdersPage() {
   const [pageSize, setPageSize] = useState(10);
   const [trendRange, setTrendRange] = useState('All');
 
+  const fetchOrders = () => {
+    setLoadingOrders(true);
+    setLoadError('');
+    listAdminOrdersApi({ page_size: 10 })
+      .then((res) => {
+        const rows = Array.isArray(res?.data) ? res.data : [];
+        setOrders(rows.map(mapAdminOrder).filter(Boolean));
+      })
+      .catch((err) => {
+        setLoadError(err?.message || 'Could not load orders. Please try again.');
+      })
+      .finally(() => {
+        setLoadingOrders(false);
+      });
+  };
+
   useEffect(() => {
-    saveAdminOrders(orders);
-  }, [orders]);
+    fetchOrders();
+  }, []);
 
   const metrics = useMemo(() => {
     const pendingCount = orders.filter(
@@ -195,7 +213,7 @@ export default function AdminOrdersPage() {
       key: 'itemsSummary',
       label: 'Items',
       render: (val, row) => {
-        const qtyTotal = (row.itemsList || []).reduce((s, i) => s + Number(i.qty || 1), 0) || 1;
+        const qtyTotal = Number(row.itemCount ?? (row.itemsList || []).reduce((s, i) => s + Number(i.qty || 1), 0)) || 1;
         return (
           <div style={{ maxWidth: '250px' }}>
             <div
@@ -276,7 +294,7 @@ export default function AdminOrdersPage() {
             size="sm"
             variant="outline"
             icon={Eye}
-            onClick={() => navigate(`/admin/orders/${row.id}`)}
+            onClick={() => navigate(`/admin/orders/${row.dbId}`)}
           >
             View
           </Button>
@@ -424,32 +442,45 @@ export default function AdminOrdersPage() {
               options={[
                 { value: 'all', label: 'All Payments' },
                 { value: 'Paid', label: 'Paid' },
-                { value: 'COD Pending', label: 'COD Pending' },
+                { value: 'Pending', label: 'Pending' },
+                { value: 'Refunded', label: 'Refunded' },
               ]}
             />
           </div>
         </div>
 
         <Card.Body style={{ padding: 0 }}>
-          <Table
-            className="is-embedded"
-            columns={columns}
-            data={paginatedOrders}
-            keyField="id"
-            onRowClick={(row) => navigate(`/admin/orders/${row.id}`)}
-            emptyMessage="No orders match your current filters."
-            pagination={{
-              currentPage,
-              pageSize,
-              totalItems: filteredOrders.length,
-              pageSizeOptions: [10, 20, 50, 100],
-              onPageChange: setCurrentPage,
-              onPageSizeChange: (newSize) => {
-                setPageSize(newSize);
-                setCurrentPage(1);
-              },
-            }}
-          />
+          {loadingOrders ? (
+            <div style={{ padding: '3rem 1.5rem', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.85rem', color: 'var(--cf-text-muted)' }}>
+              <WaveLoader size="md" variant="primary" />
+              <span style={{ fontSize: '0.86rem', fontWeight: 500 }}>Loading orders...</span>
+            </div>
+          ) : loadError ? (
+            <div style={{ padding: '2.5rem 1.5rem', textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.75rem' }}>
+              <span style={{ fontSize: '0.9rem', color: 'var(--cf-text-muted)' }}>{loadError}</span>
+              <Button size="sm" variant="primary" onClick={fetchOrders}>Retry</Button>
+            </div>
+          ) : (
+            <Table
+              className="is-embedded"
+              columns={columns}
+              data={paginatedOrders}
+              keyField="dbId"
+              onRowClick={(row) => navigate(`/admin/orders/${row.dbId}`)}
+              emptyMessage="No orders match your current filters."
+              pagination={{
+                currentPage,
+                pageSize,
+                totalItems: filteredOrders.length,
+                pageSizeOptions: [10, 20, 50, 100],
+                onPageChange: setCurrentPage,
+                onPageSizeChange: (newSize) => {
+                  setPageSize(newSize);
+                  setCurrentPage(1);
+                },
+              }}
+            />
+          )}
         </Card.Body>
       </Card>
     </div>

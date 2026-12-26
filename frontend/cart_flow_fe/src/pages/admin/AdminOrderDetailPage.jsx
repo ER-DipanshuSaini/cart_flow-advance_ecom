@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   ChevronLeft,
@@ -22,21 +22,22 @@ import {
   Button,
   Card,
   ToastContainer,
+  WaveLoader,
 } from '../../components/ui';
 import ActivityTimeline from '../../components/common/ActivityTimeline';
 import { useToasts } from '../../hooks/useToasts';
 import {
   generateWaybill,
   getOrderStatusMeta,
-  loadAdminOrders,
-  saveAdminOrders,
 } from '../../data/adminOrders';
-import { loadInventoryProducts } from '../../data/inventoryProducts';
-import { loadAdminCustomers } from '../../data/adminCustomers';
+import {
+  getAdminOrderApi,
+  mapAdminOrder,
+  updateAdminOrderApi,
+} from '../../services/ordersApi';
 import './AdminConsole.css';
 
-const FALLBACK_ITEM_IMG =
-  'https://images.unsplash.com/photo-1507679799987-c73779587ccf?auto=format&fit=crop&w=400&q=80';
+const FALLBACK_ITEM_IMG = '/placeholder-product.svg';
 
 const VARIANT_COLOR_HEX = {
   obsidian: '#111827',
@@ -66,28 +67,79 @@ const resolveVariantColorHex = (colorName, matchedProduct) => {
 export default function AdminOrderDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { toasts, addToast, removeToast } = useToasts(3200);
+  const { toasts, addToast, removeToast } = useToasts();
 
-  const [orders, setOrders] = useState(loadAdminOrders);
-  const inventoryProducts = useMemo(() => loadInventoryProducts(), []);
-  const adminCustomers = useMemo(() => loadAdminCustomers(), []);
-  const order = useMemo(
-    () => orders.find((o) => String(o.id) === String(id)) || null,
-    [orders, id]
-  );
-  const matchedCustomer = useMemo(() => {
-    if (!order) return null;
-    const emailLower = String(order.email || '').toLowerCase();
-    const nameLower = String(order.customer || '').toLowerCase();
-    return (
-      adminCustomers.find((c) => emailLower && c.email?.toLowerCase() === emailLower) ||
-      adminCustomers.find((c) => nameLower && c.name?.toLowerCase() === nameLower) ||
-      null
-    );
-  }, [adminCustomers, order]);
-
-  const [waybill, setWaybill] = useState(() => order?.waybill || '');
+  const [order, setOrder] = useState(null);
+  const [loadingOrder, setLoadingOrder] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [waybill, setWaybill] = useState('');
   const [commentText, setCommentText] = useState('');
+
+  const fetchOrder = () => {
+    setLoadingOrder(true);
+    setLoadError('');
+    getAdminOrderApi(id)
+      .then((res) => {
+        const mapped = mapAdminOrder(res?.data);
+        setOrder(mapped);
+        setWaybill(mapped?.waybill || '');
+      })
+      .catch((err) => {
+        setOrder(null);
+        if (err?.statusCode !== 404) {
+          setLoadError(err?.message || 'Could not load order details.');
+        }
+      })
+      .finally(() => {
+        setLoadingOrder(false);
+      });
+  };
+
+  useEffect(() => {
+    fetchOrder();
+  }, [id]);
+
+  if (loadingOrder) {
+    return (
+      <div className="cf-admin-content-inner">
+        <Card>
+          <Card.Body
+            style={{
+              padding: '3rem 1.5rem',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: '0.85rem',
+              color: 'var(--cf-text-muted)',
+            }}
+          >
+            <WaveLoader size="md" variant="primary" />
+            <span style={{ fontSize: '0.86rem', fontWeight: s0 }}>
+              Loading order details...
+            </span>
+          </Card.Body>
+        </Card>
+      </div>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <div className="cf-admin-content-inner">
+        <Card>
+          <Card.Header title="Could Not Load Order" subtitle={loadError} />
+          <Card.Body style={{ display: 'flex', gap: '10px' }}>
+            <Button variant="primary" onClick={fetchOrder}>
+              Retry
+            </Button>
+            <Button variant="outline" onClick={() => navigate('/admin/orders')}>
+              Back to Orders
+            </Button>
+          </Card.Body>
+        </Card>
+      </div>
+    );
+  }
 
   if (!order) {
     return (
@@ -104,6 +156,9 @@ export default function AdminOrderDetailPage() {
     );
   }
 
+  const matchedCustomer = null;
+  const inventoryProducts = [];
+
   const nowTimestamp = () =>
     new Date().toLocaleString('en-IN', {
       day: '2-digit',
@@ -114,17 +169,15 @@ export default function AdminOrderDetailPage() {
     });
 
   const persistOrderPatch = (patch, timelineEvent) => {
-    const nextOrders = orders.map((o) =>
-      o.id === order.id
+    setOrder((prev) =>
+      prev
         ? {
-          ...o,
+          ...prev,
           ...patch,
-          timeline: timelineEvent ? [timelineEvent, ...(o.timeline || [])] : o.timeline,
+          timeline: timelineEvent ? [timelineEvent, ...(prev.timeline || [])] : prev.timeline,
         }
-        : o
+        : prev
     );
-    setOrders(nextOrders);
-    saveAdminOrders(nextOrders);
   };
 
   const STAGE_DEFS = {
@@ -180,7 +233,18 @@ export default function AdminOrderDetailPage() {
       ];
     }
     if (s === 'Cancelled') {
-      return [{ ...STAGE_DEFS.cancel, completed: true, addedAt: ord.date, completedAt: ord.date }];
+      const titles = (ord?.timeline || []).map((ev) => String(ev.title || '').toLowerCase());
+      const preStages = [];
+      if (titles.some((t) => t.includes('package') || t.includes('dispatch'))) {
+        preStages.push({ ...STAGE_DEFS.package, completed: true, addedAt: ord.date, completedAt: ord.date });
+      }
+      if (titles.some((t) => t.includes('dispatch'))) {
+        preStages.push({ ...STAGE_DEFS.dispatch, completed: true, addedAt: ord.date, completedAt: ord.date });
+      }
+      return [
+        ...preStages,
+        { ...STAGE_DEFS.cancel, completed: true, addedAt: ord.date, completedAt: ord.date },
+      ];
     }
     return [];
   };
@@ -335,27 +399,28 @@ export default function AdminOrderDetailPage() {
     addToast('info', 'Stage Added', `${def.label} added — mark as complete when done.`);
   };
 
-  const handleCompleteStage = (stageKey) => {
+  const handleCompleteStage = async (stageKey) => {
     const ts = nowTimestamp();
     const target = activeStages.find((st) => st.key === stageKey);
     if (!target || target.completed) return;
     const nextStages = activeStages.map((st) =>
       st.key === stageKey ? { ...st, completed: true, completedAt: ts } : st
     );
-    persistOrderPatch(
-      {
+    try {
+      const payload = {
         status: target.statusValue,
-        logisticsStages: nextStages,
-      },
-      {
-        id: `ord-done-${Date.now()}`,
-        title: `${target.label} marked as complete`,
-        description: `Completed on ${ts}`,
-        timestamp: ts,
-        tone: 'order',
+        note: `${target.label} marked as complete`,
+        ...(target.statusValue === 'Delivered' ? { payment_status: 'Paid' } : {}),
+      };
+      const res = await updateAdminOrderApi(order.dbId, payload);
+      const updated = mapAdminOrder(res?.data);
+      if (updated) {
+        setOrder({ ...updated, logisticsStages: nextStages, waybill: waybill || order.waybill });
       }
-    );
-    addToast('success', 'Stage Completed', `${target.label} marked as complete.`);
+      addToast('success', 'Stage Completed', `${target.label} marked as complete.`);
+    } catch (err) {
+      addToast('error', 'Update Failed', err?.message || 'Could not update order stage.');
+    }
   };
 
   const handleRemoveStage = (stageKey) => {
@@ -433,23 +498,26 @@ export default function AdminOrderDetailPage() {
     );
   };
 
-  const handlePostComment = (e) => {
+  const handlePostComment = async (e) => {
     e.preventDefault();
     const clean = commentText.trim();
     if (!clean) return;
 
-    persistOrderPatch(
-      {},
-      {
-        id: `ord-cmt-${Date.now()}`,
-        title: 'Staff Note',
-        description: clean,
-        timestamp: nowTimestamp(),
-        tone: 'account',
+    try {
+      const res = await updateAdminOrderApi(order.dbId, { note: clean });
+      const updated = mapAdminOrder(res?.data);
+      if (updated) {
+        setOrder((prev) => ({
+          ...updated,
+          logisticsStages: prev?.logisticsStages,
+          waybill: prev?.waybill,
+        }));
       }
-    );
-    setCommentText('');
-    addToast('info', 'Comment Posted', 'Added note to order timeline.');
+      setCommentText('');
+      addToast('info', 'Comment Posted', 'Added note to order timeline.');
+    } catch (err) {
+      addToast('error', 'Comment Failed', err?.message || 'Could not save note.');
+    }
   };
 
   const statusMeta = getOrderStatusMeta(order.status);
@@ -459,16 +527,15 @@ export default function AdminOrderDetailPage() {
   const shippingFee = Number(order.shippingFee || 0);
   const totalItemsQty = (order.itemsList || []).reduce((s, i) => s + Number(i.qty || 1), 0);
 
+  const paymentRec = order.paymentDetail || null;
   const isCodOrder =
-    String(order.payment || '').toLowerCase().includes('cash') ||
-    String(order.paymentStatus || '').toLowerCase().includes('cod');
-  const gatewayLabel = isCodOrder ? 'Cash On Delivery (COD)' : 'Online Payment Gateway';
-  const orderDigits = String(order.id || '').replace(/\D/g, '') || '99417';
+    paymentRec?.gateway === 'COD' ||
+    String(order.payment || '').toLowerCase().includes('cash');
+  const gatewayLabel = paymentRec?.gateway || (isCodOrder ? 'Cash On Delivery (COD)' : 'Online');
   const transactionId =
-    order.transactionId || (isCodOrder ? 'Collect at Doorstep' : `TXN-CF-${orderDigits}842`);
-  const paymentRefId =
-    order.paymentRefId || (isCodOrder ? `COD-REF-${orderDigits}` : `PAY-CF-${orderDigits}19`);
-  const receiptId = `RCPT-${orderDigits}`;
+    paymentRec?.transaction_id || (isCodOrder ? `COD-${order.id}` : `TXN-${order.id}`);
+  const paymentRefId = paymentRec?.method_label || (isCodOrder ? 'Cash / UPI at Doorstep' : 'Online Payment');
+  const paymentStateLabel = paymentRec?.status || (order.paymentStatus === 'Paid' ? 'Captured' : 'Pending');
 
   return (
     <div className="cf-admin-content-inner">
@@ -594,24 +661,17 @@ export default function AdminOrderDetailPage() {
                   <span>{totalItemsQty} item(s)</span>
                   <strong>₹{subtotal.toLocaleString('en-IN')}</strong>
                 </div>
-                {discount > 0 && (
-                  <div className="cf-admin-payment-row">
-                    <span>Discount</span>
-                    <span>Applied</span>
-                    <strong>-₹{discount.toLocaleString('en-IN')}</strong>
-                  </div>
-                )}
+                <div className="cf-admin-payment-row">
+                  <span>Discount</span>
+                  <span>{discount > 0 ? 'Applied' : 'None'}</span>
+                  <strong>{discount > 0 ? `-₹${discount.toLocaleString('en-IN')}` : '₹0'}</strong>
+                </div>
                 <div className="cf-admin-payment-row">
                   <span>Shipping</span>
                   <span>
-                    {order.service || 'Standard'} ({order.weight || '1.2 kg'})
+                    {order.service || 'Standard'}
                   </span>
-                  <strong>₹{shippingFee.toLocaleString('en-IN')}</strong>
-                </div>
-                <div className="cf-admin-payment-row">
-                  <span>Taxes</span>
-                  <span>IGST 18%</span>
-                  <span>Included</span>
+                  <strong>{shippingFee === 0 ? 'FREE' : `₹${shippingFee.toLocaleString('en-IN')}`}</strong>
                 </div>
                 <div className="cf-admin-payment-row is-total">
                   <strong>Total</strong>
@@ -638,13 +698,13 @@ export default function AdminOrderDetailPage() {
                   <strong className="is-mono">{transactionId}</strong>
                 </div>
                 <div className="cf-admin-payment-meta-item">
-                  <span>Payment Reference</span>
-                  <strong className="is-mono">{paymentRefId}</strong>
+                  <span>Payment Method</span>
+                  <strong>{paymentRefId}</strong>
                 </div>
                 <div className="cf-admin-payment-meta-item">
-                  <span>Receipt / Settlement</span>
+                  <span>Payment Status</span>
                   <strong className="is-mono">
-                    {receiptId} • {order.paymentStatus === 'Paid' ? 'Captured' : 'Pending'}
+                    {paymentStateLabel}
                   </strong>
                 </div>
               </div>

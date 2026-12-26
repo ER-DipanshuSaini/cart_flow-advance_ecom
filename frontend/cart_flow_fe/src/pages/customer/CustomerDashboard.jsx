@@ -166,7 +166,7 @@ export default function CustomerDashboard() {
     setLoadingOrders(true);
     setOrdersError('');
     try {
-      const res = await listCustomerOrdersApi({ page_size: 50 });
+      const res = await listCustomerOrdersApi();
       const rows = Array.isArray(res?.data) ? res.data : [];
       setOrders(rows.map(mapCustomerOrder).filter(Boolean));
       setOrdersLoaded(true);

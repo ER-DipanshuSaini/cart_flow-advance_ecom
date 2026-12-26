@@ -98,7 +98,10 @@ class AdminOrderViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         qs = Order.objects.select_related("user", "address").prefetch_related(
-            "items", "timeline", "payments"
+            "items__product__images",
+            "items__variant__product_size",
+            "timeline",
+            "payments",
         )
         order_status = self.request.query_params.get("status")
         payment_status = self.request.query_params.get("payment_status")
@@ -116,6 +119,16 @@ class AdminOrderViewSet(viewsets.ModelViewSet):
                 | Q(user__email__icontains=search)
             )
         return qs
+
+    def partial_update(self, request, *args, **kwargs):
+        order = self.get_object()
+        serializer = self.get_serializer(order, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        updated = serializer.save()
+        return api_success(
+            data=OrderDetailSerializer(updated, context={"request": request}).data,
+            message="Order updated successfully.",
+        )
 
 
 class AdminOverviewStatsView(APIView):

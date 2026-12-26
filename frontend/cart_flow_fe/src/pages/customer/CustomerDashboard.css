@@ -414,6 +414,18 @@
   font-weight: 700;
 }
 
+.cf-timeline-node.is-return-active .cf-timeline-circle {
+  background-color: var(--cf-accent-warning, #d97706);
+  border-color: var(--cf-accent-warning, #d97706);
+  color: #ffffff;
+  box-shadow: 0 0 0 4px rgba(217, 119, 6, 0.16);
+}
+
+.cf-timeline-node.is-return-active .cf-timeline-label {
+  color: var(--cf-accent-warning, #d97706);
+  font-weight: 700;
+}
+
 @media (max-width: 580px) {
   .cf-timeline-steps {
     flex-wrap: wrap;
