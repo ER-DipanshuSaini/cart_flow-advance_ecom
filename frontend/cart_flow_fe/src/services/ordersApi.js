@@ -160,10 +160,19 @@ export function mapCustomerOrder(o) {
 }
 
 // --- Admin Orders ---
+export function getAdminOrdersAnalyticsApi(period = 'All') {
+  const qs = new URLSearchParams({ period }).toString();
+  return apiRequest(`/admin/orders/analytics/?${qs}`, {
+    method: 'GET',
+    authScope: 'admin',
+  });
+}
+
 export function listAdminOrdersApi(params = {}) {
-  const qs = new URLSearchParams(
-    Object.fromEntries(Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== ''))
-  ).toString();
+  const clean = Object.fromEntries(
+    Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== '' && v !== 'all')
+  );
+  const qs = new URLSearchParams(clean).toString();
   return apiRequest(`/admin/orders/${qs ? `?${qs}` : ''}`, {
     method: 'GET',
     authScope: 'admin',

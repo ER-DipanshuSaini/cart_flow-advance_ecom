@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   ShoppingBag,
@@ -33,30 +33,78 @@ import {
   ORDER_STATUSES,
   getOrderStatusMeta,
 } from '../../data/adminOrders';
-import { listAdminOrdersApi, mapAdminOrder } from '../../services/ordersApi';
+import {
+  getAdminOrdersAnalyticsApi,
+  listAdminOrdersApi,
+  mapAdminOrder,
+} from '../../services/ordersApi';
 import './AdminConsole.css';
 
 export default function AdminOrdersPage() {
   const navigate = useNavigate();
   const [orders, setOrders] = useState([]);
+  const [totalOrdersCount, setTotalOrdersCount] = useState(0);
   const [loadingOrders, setLoadingOrders] = useState(true);
   const [loadError, setLoadError] = useState('');
 
-  // Filters & Pagination
+  // Analytics Graph & KPIs State
+  const [trendRange, setTrendRange] = useState('All');
+  const [chartSeries, setChartSeries] = useState([]);
+  const [loadingAnalytics, setLoadingAnalytics] = useState(true);
+  const [hasLoadedKpis, setHasLoadedKpis] = useState(false);
+  const [metrics, setMetrics] = useState({
+    total: 0,
+    pendingCount: 0,
+    transitCount: 0,
+    deliveredCount: 0,
+    grossTotal: 0,
+  });
+
+  // Filters & Server Pagination
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [paymentFilter, setPaymentFilter] = useState('all');
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
-  const [trendRange, setTrendRange] = useState('All');
+
+  const fetchAnalytics = (period = trendRange) => {
+    setLoadingAnalytics(true);
+    getAdminOrdersAnalyticsApi(period)
+      .then((res) => {
+        const payload = res?.data || {};
+        const k = payload.kpis || {};
+        setMetrics({
+          total: Number(k.total_orders || 0),
+          pendingCount: Number(k.pending_count || 0),
+          transitCount: Number(k.dispatched_count || 0),
+          deliveredCount: Number(k.delivered_count || 0),
+          grossTotal: Number(k.gross_total || 0),
+        });
+        setHasLoadedKpis(true);
+        setChartSeries(Array.isArray(payload.series) ? payload.series : []);
+      })
+      .catch(() => {
+        setChartSeries([]);
+      })
+      .finally(() => {
+        setLoadingAnalytics(false);
+      });
+  };
 
   const fetchOrders = () => {
     setLoadingOrders(true);
     setLoadError('');
-    listAdminOrdersApi({ page_size: 10 })
+    listAdminOrdersApi({
+      page: currentPage,
+      page_size: pageSize,
+      status: statusFilter,
+      payment_status: paymentFilter,
+      search: searchQuery.trim(),
+    })
       .then((res) => {
         const rows = Array.isArray(res?.data) ? res.data : [];
         setOrders(rows.map(mapAdminOrder).filter(Boolean));
+        setTotalOrdersCount(Number(res?.meta?.count ?? rows.length));
       })
       .catch((err) => {
         setLoadError(err?.message || 'Could not load orders. Please try again.');
@@ -67,73 +115,12 @@ export default function AdminOrdersPage() {
   };
 
   useEffect(() => {
+    fetchAnalytics(trendRange);
+  }, [trendRange]);
+
+  useEffect(() => {
     fetchOrders();
-  }, []);
-
-  const metrics = useMemo(() => {
-    const pendingCount = orders.filter(
-      (o) => o.status === 'Confirmed' || o.status === 'Package'
-    ).length;
-    const transitCount = orders.filter((o) => o.status === 'Dispatch').length;
-    const deliveredCount = orders.filter((o) => o.status === 'Delivered').length;
-    const grossTotal = orders
-      .filter((o) => o.status !== 'Cancelled')
-      .reduce((sum, o) => sum + Number(o.total || 0), 0);
-    return {
-      total: orders.length,
-      pendingCount,
-      transitCount,
-      deliveredCount,
-      grossTotal,
-    };
-  }, [orders]);
-
-  const chartData = useMemo(() => {
-    const rangeDaysMap = { '7D': 7, '1M': 30, '6M': 180, '1Y': 365 };
-    const refTime = Math.max(
-      ...orders.map((o) => new Date(String(o.date || '').split(',')[0]).getTime() || 0),
-      0
-    );
-
-    const filterByRange = (rangeKey) => {
-      const days = rangeDaysMap[rangeKey] || null;
-      if (!days) return orders;
-      return orders.filter((o) => {
-        const t = new Date(String(o.date || '').split(',')[0]).getTime();
-        return !t || refTime - t <= days * 24 * 60 * 60 * 1000;
-      });
-    };
-
-    const trendOrders = filterByRange(trendRange);
-    const useMonthly = trendRange === '6M' || trendRange === '1Y' || trendRange === 'All';
-    const byDate = {};
-    trendOrders.forEach((o) => {
-      const rawDate = String(o.date || '').split(',')[0].trim();
-      const parsed = new Date(rawDate);
-      const label =
-        useMonthly && !Number.isNaN(parsed.getTime())
-          ? parsed.toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })
-          : rawDate || 'Recent';
-      const sortTime =
-        useMonthly && !Number.isNaN(parsed.getTime())
-          ? new Date(parsed.getFullYear(), parsed.getMonth(), 1).getTime()
-          : parsed.getTime() || 0;
-
-      if (!byDate[label]) {
-        byDate[label] = { label, sortTime, value: 0, count: 0 };
-      }
-      if (o.status !== 'Cancelled') {
-        byDate[label].value += Number(o.total || 0);
-      }
-      byDate[label].count += 1;
-    });
-
-    const dailySeries = Object.values(byDate).sort((a, b) => a.sortTime - b.sortTime);
-
-    return {
-      dailySeries,
-    };
-  }, [orders, trendRange]);
+  }, [currentPage, pageSize, statusFilter, paymentFilter, searchQuery]);
 
   const hasActiveFilters =
     searchQuery.trim() !== '' || statusFilter !== 'all' || paymentFilter !== 'all';
@@ -144,29 +131,6 @@ export default function AdminOrdersPage() {
     setPaymentFilter('all');
     setCurrentPage(1);
   };
-
-  const filteredOrders = useMemo(() => {
-    return orders.filter((o) => {
-      if (statusFilter !== 'all' && o.status !== statusFilter) return false;
-      const payStatus = o.paymentStatus || 'Paid';
-      if (paymentFilter !== 'all' && payStatus !== paymentFilter) return false;
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase();
-        return (
-          o.id.toLowerCase().includes(q) ||
-          (o.waybill || '').toLowerCase().includes(q) ||
-          o.customer.toLowerCase().includes(q) ||
-          o.itemsSummary.toLowerCase().includes(q)
-        );
-      }
-      return true;
-    });
-  }, [orders, searchQuery, statusFilter, paymentFilter]);
-
-  const paginatedOrders = useMemo(() => {
-    const start = (currentPage - 1) * pageSize;
-    return filteredOrders.slice(start, start + pageSize);
-  }, [filteredOrders, currentPage, pageSize]);
 
   const columns = [
     {
@@ -320,11 +284,16 @@ export default function AdminOrdersPage() {
               <RangePills value={trendRange} onChange={setTrendRange} />
             </div>
             <div className="cf-admin-recharts-box">
-              <ResponsiveContainer width="100%" height={255}>
-                <BarChart
-                  data={chartData.dailySeries}
-                  margin={{ top: 10, right: 12, left: -12, bottom: -4 }}
-                >
+              {loadingAnalytics ? (
+                <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <WaveLoader size="md" variant="primary" />
+                </div>
+              ) : (
+                <ResponsiveContainer width="100%" height={255}>
+                  <BarChart
+                    data={chartSeries}
+                    margin={{ top: 10, right: 12, left: -12, bottom: -4 }}
+                  >
                   <CartesianGrid
                     strokeDasharray="3 3"
                     vertical={false}
@@ -334,6 +303,7 @@ export default function AdminOrdersPage() {
                     dataKey="label"
                     axisLine={false}
                     tickLine={false}
+                    minTickGap={18}
                     tick={{ fontSize: 12, fill: 'var(--cf-text-muted)' }}
                   />
                   <YAxis
@@ -363,6 +333,7 @@ export default function AdminOrdersPage() {
                   />
                 </BarChart>
               </ResponsiveContainer>
+              )}
             </div>
           </Card.Body>
         </Card>
@@ -375,31 +346,35 @@ export default function AdminOrdersPage() {
           value={metrics.total}
           subtext={`₹${metrics.grossTotal.toLocaleString('en-IN')} gross value`}
           icon={ShoppingBag}
+          loading={loadingAnalytics && !hasLoadedKpis}
         />
         <MetricCard
           title="Pending Dispatch"
           value={metrics.pendingCount}
           subtext="Confirmed & packed"
           icon={Clock}
+          loading={loadingAnalytics && !hasLoadedKpis}
         />
         <MetricCard
           title="Dispatched"
           value={metrics.transitCount}
           subtext="Out with CartFlow fleet"
           icon={Truck}
+          loading={loadingAnalytics && !hasLoadedKpis}
         />
         <MetricCard
           title="Delivered"
           value={metrics.deliveredCount}
           subtext="Completed fulfillments"
           icon={PackageCheck}
+          loading={loadingAnalytics && !hasLoadedKpis}
         />
       </div>
 
       <Card>
         <Card.Header
           title="Orders"
-          subtitle={`${filteredOrders.length} orders`}
+          subtitle={`${totalOrdersCount} orders`}
           action={
             hasActiveFilters && (
               <Button size="sm" variant="outline" icon={X} onClick={clearFilters}>
@@ -464,14 +439,14 @@ export default function AdminOrdersPage() {
             <Table
               className="is-embedded"
               columns={columns}
-              data={paginatedOrders}
+              data={orders}
               keyField="dbId"
               onRowClick={(row) => navigate(`/admin/orders/${row.dbId}`)}
               emptyMessage="No orders match your current filters."
               pagination={{
                 currentPage,
                 pageSize,
-                totalItems: filteredOrders.length,
+                totalItems: totalOrdersCount,
                 pageSizeOptions: [10, 20, 50, 100],
                 onPageChange: setCurrentPage,
                 onPageSizeChange: (newSize) => {

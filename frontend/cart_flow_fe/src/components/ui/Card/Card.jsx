@@ -1,5 +1,6 @@
 import React from 'react';
 import { ArrowUpRight } from 'lucide-react';
+import WaveLoader from '../Loader/Loader';
 import './Card.css';
 
 export default function Card({
@@ -51,6 +52,7 @@ export function MetricCard({
   subtext,
   icon: Icon,
   hasArrow = false,
+  loading = false,
   className = '',
 }) {
   return (
@@ -59,11 +61,19 @@ export function MetricCard({
         <span className="cf-metric-primitive-title">{title}</span>
         {Icon && <Icon size={18} className="cf-metric-primitive-icon" />}
       </div>
-      <div className="cf-metric-primitive-mid">
-        <div className="cf-metric-primitive-val">{value}</div>
-        {hasArrow && <ArrowUpRight size={16} className="cf-metric-primitive-arrow" />}
-      </div>
-      {subtext && <div className="cf-metric-primitive-sub">{subtext}</div>}
+      {loading ? (
+        <div className="cf-metric-primitive-mid" style={{ minHeight: '2.25rem', alignItems: 'center' }}>
+          <WaveLoader size="sm" variant="primary" />
+        </div>
+      ) : (
+        <>
+          <div className="cf-metric-primitive-mid">
+            <div className="cf-metric-primitive-val">{value}</div>
+            {hasArrow && <ArrowUpRight size={16} className="cf-metric-primitive-arrow" />}
+          </div>
+          {subtext && <div className="cf-metric-primitive-sub">{subtext}</div>}
+        </>
+      )}
     </Card>
   );
 }

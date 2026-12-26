@@ -114,7 +114,7 @@ export default function AdminOrderDetailPage() {
             }}
           >
             <WaveLoader size="md" variant="primary" />
-            <span style={{ fontSize: '0.86rem', fontWeight: s0 }}>
+            <span style={{ fontSize: '0.86rem', fontWeight: 500 }}>
               Loading order details...
             </span>
           </Card.Body>
