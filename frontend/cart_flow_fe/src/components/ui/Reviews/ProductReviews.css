@@ -325,7 +325,8 @@
   border-radius: 50%;
   background-color: var(--cf-accent-primary-tint);
   color: var(--cf-accent-primary);
-  border: 1px solid var(--cf-accent-primary);
+  border: 2px solid #ffffff;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.14);
   display: flex;
   align-items: center;
   justify-content: center;

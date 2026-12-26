@@ -2542,6 +2542,8 @@
 .cf-bo-avatar-badge,
 .cf-bo-topbar-avatar {
   overflow: hidden;
+  border: 2px solid #ffffff;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.14);
 }
 
 .cf-bo-avatar-badge img,
