@@ -163,7 +163,7 @@ class StorefrontVariantSerializer(serializers.ModelSerializer):
     def get_stock_status(self, obj):
         if obj.qty <= 0:
             return "Out of Stock"
-        if obj.qty <= 5:
+        if obj.qty <= 10:
             return f"Only {obj.qty} left"
         if obj.qty <= 15:
             return "Limited Stock"

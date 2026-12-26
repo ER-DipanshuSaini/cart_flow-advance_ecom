@@ -47,6 +47,9 @@ class CartItemSerializer(serializers.ModelSerializer):
         return request.build_absolute_uri(img.image.url) if request else img.image.url
 
 
+MAX_CART_ITEM_QTY = 10
+
+
 class CartItemAddSerializer(serializers.Serializer):
     variant_id = serializers.PrimaryKeyRelatedField(
         queryset=ProductVariant.objects.select_related("product_size__product").filter(
@@ -54,7 +57,7 @@ class CartItemAddSerializer(serializers.Serializer):
         ),
         source="variant",
     )
-    quantity = serializers.IntegerField(min_value=1, max_value=50, default=1)
+    quantity = serializers.IntegerField(min_value=1, max_value=MAX_CART_ITEM_QTY, default=1)
 
     def validate(self, attrs):
         variant = attrs["variant"]
@@ -67,7 +70,7 @@ class CartItemAddSerializer(serializers.Serializer):
 
 
 class CartItemUpdateSerializer(serializers.Serializer):
-    quantity = serializers.IntegerField(min_value=1, max_value=50)
+    quantity = serializers.IntegerField(min_value=1, max_value=MAX_CART_ITEM_QTY)
 
 
 class CartSyncSerializer(serializers.Serializer):

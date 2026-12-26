@@ -270,6 +270,15 @@ export function mapStorefrontProduct(p) {
       const color = String(c.color || '').toLowerCase();
       if (color) colorSet.add(color);
       const stockStatus = c.stock_status ?? (Number(c.qty || 0) > 0 ? 'In Stock' : 'Out of Stock');
+      const lowMatch = String(stockStatus).match(/^Only\s+(\d+)\s+left$/i);
+      const derivedQty =
+        c.qty !== undefined && c.qty !== null
+          ? Number(c.qty)
+          : lowMatch
+            ? Number(lowMatch[1])
+            : stockStatus === 'Out of Stock'
+              ? 0
+              : undefined;
       variants.push({
         id: c.id,
         key: `${s.size}__${color}`,
@@ -277,7 +286,7 @@ export function mapStorefrontProduct(p) {
         color,
         stockStatus,
         inStock: stockStatus !== 'Out of Stock',
-        qty: c.qty,
+        qty: derivedQty,
       });
     });
   });

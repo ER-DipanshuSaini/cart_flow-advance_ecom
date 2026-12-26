@@ -8,6 +8,7 @@ from config.responses import api_error, api_success
 
 from .models import CartItem
 from .serializers import (
+    MAX_CART_ITEM_QTY,
     CartItemAddSerializer,
     CartItemSerializer,
     CartItemUpdateSerializer,
@@ -57,13 +58,16 @@ class CartSyncView(APIView):
         for entry in serializer.validated_data["items"]:
             variant = entry["variant"]
             qty = entry["quantity"]
+            cap = min(MAX_CART_ITEM_QTY, variant.qty)
+            if cap <= 0:
+                continue
             item, created = CartItem.objects.get_or_create(
                 user=request.user,
                 variant=variant,
-                defaults={"quantity": min(qty, variant.qty)},
+                defaults={"quantity": min(qty, cap)},
             )
             if not created:
-                item.quantity = min(item.quantity + qty, variant.qty)
+                item.quantity = min(item.quantity + qty, cap)
                 item.save(update_fields=["quantity", "updated_at"])
         return api_success(
             data=_build_cart_payload(request.user, request),
@@ -90,6 +94,11 @@ class CartItemCreateView(APIView):
             if next_qty > variant.qty:
                 return api_error(
                     message=f"Only {variant.qty} unit(s) available in stock.",
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                )
+            if next_qty > MAX_CART_ITEM_QTY:
+                return api_error(
+                    message=f"Maximum {MAX_CART_ITEM_QTY} unit(s) allowed per item.",
                     status_code=status.HTTP_400_BAD_REQUEST,
                 )
             item.quantity = next_qty

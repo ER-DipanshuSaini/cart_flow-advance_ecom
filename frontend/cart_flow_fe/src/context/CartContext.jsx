@@ -117,12 +117,19 @@ export function CartProvider({ children }) {
     explicitVariantId = null
   ) => {
     if (!product?.id) return;
-    const resolvedVariantId =
-      explicitVariantId ||
-      product.variantId ||
-      product.variants?.find((v) => v.inStock)?.id ||
-      product.variants?.[0]?.id ||
+    const resolvedVariantObj =
+      (explicitVariantId && product.variants?.find((v) => v.id === explicitVariantId)) ||
+      product.variants?.find((v) => v.inStock) ||
+      product.variants?.[0] ||
       null;
+    const resolvedVariantId = explicitVariantId || product.variantId || resolvedVariantObj?.id || null;
+    const stockQty =
+      typeof resolvedVariantObj?.qty === 'number'
+        ? resolvedVariantObj.qty
+        : typeof product.stockQty === 'number'
+          ? product.stockQty
+          : undefined;
+    const maxCap = typeof stockQty === 'number' && stockQty > 0 ? Math.min(10, stockQty) : 10;
 
     if (customer?.id && resolvedVariantId) {
       try {
@@ -147,7 +154,7 @@ export function CartProvider({ children }) {
       if (existing) {
         return prev.map((item) =>
           item === existing
-            ? { ...item, quantity: item.quantity + quantity }
+            ? { ...item, stockQty: stockQty ?? item.stockQty, quantity: Math.min(maxCap, item.quantity + quantity) }
             : item
         );
       }
@@ -160,7 +167,8 @@ export function CartProvider({ children }) {
           variant: variant || product.category || 'Standard',
           price: product.price,
           originalPrice: product.originalPrice,
-          quantity,
+          stockQty,
+          quantity: Math.min(maxCap, Math.max(1, quantity)),
           imageUrl: product.imageUrl,
         },
       ];
@@ -201,9 +209,15 @@ export function CartProvider({ children }) {
       return;
     }
     const target = findTargetItem(id, variant);
+    const targetMaxCap =
+      typeof target?.stockQty === 'number' && target.stockQty > 0
+        ? Math.min(10, target.stockQty)
+        : 10;
+    const clampedQty = Math.min(targetMaxCap, quantity);
+
     if (customer?.id && target?.cartItemId) {
       try {
-        const res = await updateCartItemApi(target.cartItemId, quantity);
+        const res = await updateCartItemApi(target.cartItemId, clampedQty);
         applyServerCart(res?.data);
         return;
       } catch {
@@ -214,7 +228,7 @@ export function CartProvider({ children }) {
     setCartItems((prev) =>
       prev.map((item) =>
         item.id === id && (variant === undefined || item.variant === variant)
-          ? { ...item, quantity }
+          ? { ...item, quantity: clampedQty }
           : item
       )
     );

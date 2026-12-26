@@ -13,6 +13,8 @@ export default function CartItem({
   variant,
   price,
   originalPrice,
+  stockQty,
+  maxQty = 10,
   quantity = 1,
   imageUrl,
   onQuantityChange,
@@ -20,6 +22,16 @@ export default function CartItem({
   className = '',
 }) {
   const navigate = useNavigate();
+  const hasKnownStock = typeof stockQty === 'number' && !Number.isNaN(stockQty);
+  const effectiveMax = hasKnownStock ? Math.min(maxQty, Math.max(0, stockQty)) : maxQty;
+  const atLimit = quantity >= effectiveMax;
+  const limitTip = atLimit
+    ? hasKnownStock && stockQty < maxQty
+      ? stockQty <= 0
+        ? 'Out of stock'
+        : `Only ${stockQty} left in stock`
+      : `Max ${maxQty} units per order`
+    : undefined;
 
   return (
     <div className={`cf-ui-cart-item ${className}`}>
@@ -70,13 +82,20 @@ export default function CartItem({
               <Minus size={13} />
             </button>
             <span className="cf-qty-display">{quantity}</span>
-            <button
-              type="button"
-              className="cf-qty-btn"
-              onClick={() => onQuantityChange && onQuantityChange(id, quantity + 1, variant)}
+            <span
+              className="cf-cart-qty-plus-wrap"
+              data-limit-tip={limitTip}
+              title={limitTip}
             >
-              <Plus size={13} />
-            </button>
+              <button
+                type="button"
+                className="cf-qty-btn"
+                disabled={atLimit}
+                onClick={() => onQuantityChange && onQuantityChange(id, quantity + 1, variant)}
+              >
+                <Plus size={13} />
+              </button>
+            </span>
           </div>
 
           {/* Item Total Price + MRP + % OFF + Unit × Qty */}

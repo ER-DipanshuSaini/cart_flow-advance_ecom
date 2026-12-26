@@ -185,7 +185,14 @@ export default function ProductDetailPage() {
       ? selectedVariant.stockStatus
       : '';
   const lowMatch = stockLabel.match(/^Only\s+(\d+)\s+left$/i);
-  const maxSelectableQty = lowMatch ? Number(lowMatch[1]) : 10;
+  const MAX_QTY_PER_ITEM = 10;
+  const maxSelectableQty = lowMatch
+    ? Math.min(MAX_QTY_PER_ITEM, Number(lowMatch[1]))
+    : MAX_QTY_PER_ITEM;
+
+  useEffect(() => {
+    setQuantity((q) => Math.min(Math.max(1, q), Math.max(1, maxSelectableQty)));
+  }, [maxSelectableQty]);
 
   const shortDescription = useMemo(() => {
     if (!product) return '';
@@ -651,14 +658,32 @@ export default function ProductDetailPage() {
                 <Minus size={14} />
               </button>
               <span>{quantity}</span>
-              <button
-                type="button"
-                disabled={isOutOfStock || quantity >= maxSelectableQty}
-                onClick={() => setQuantity((q) => Math.min(maxSelectableQty, q + 1))}
-                aria-label="Increase quantity"
+              <span
+                className="cf-qty-plus-wrap"
+                data-limit-tip={
+                  !isOutOfStock && quantity >= maxSelectableQty
+                    ? lowMatch
+                      ? `Only ${maxSelectableQty} available in stock`
+                      : `Max ${MAX_QTY_PER_ITEM} units per order`
+                    : undefined
+                }
+                title={
+                  !isOutOfStock && quantity >= maxSelectableQty
+                    ? lowMatch
+                      ? `Only ${maxSelectableQty} available in stock`
+                      : `Max ${MAX_QTY_PER_ITEM} units per order`
+                    : undefined
+                }
               >
-                <Plus size={14} />
-              </button>
+                <button
+                  type="button"
+                  disabled={isOutOfStock || quantity >= maxSelectableQty}
+                  onClick={() => setQuantity((q) => Math.min(maxSelectableQty, q + 1))}
+                  aria-label="Increase quantity"
+                >
+                  <Plus size={14} />
+                </button>
+              </span>
             </div>
 
             <Button
