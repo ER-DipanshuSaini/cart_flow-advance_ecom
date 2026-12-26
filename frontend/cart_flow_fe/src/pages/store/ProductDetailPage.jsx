@@ -36,6 +36,7 @@ import {
 } from '../../services/catalogApi';
 import { useCart } from '../../context/CartContext';
 import { useAuth } from '../../context/AuthContext';
+import { useToasts } from '../../hooks/useToasts';
 import { Button, ProductCard, ProductReviews, ToastContainer, Modal, sanitizeRichHtml, stripHtmlTags } from '../../components/ui';
 import EmptyState from '../../components/common/EmptyState';
 import './StorePages.css';
@@ -161,7 +162,7 @@ export default function ProductDetailPage() {
   const [fullViewOpen, setFullViewOpen] = useState(false);
   const [activeTab, setActiveTab] = useState('details');
   const [openFaqIndex, setOpenFaqIndex] = useState(0);
-  const [toasts, setToasts] = useState([]);
+  const { toasts, addToast, removeToast } = useToasts();
   const [thumbsOverflow, setThumbsOverflow] = useState(false);
   const thumbsListRef = useRef(null);
 
@@ -258,15 +259,6 @@ export default function ProductDetailPage() {
     if (!thumbsListRef.current) return;
     const offset = direction === 'up' ? -150 : 150;
     thumbsListRef.current.scrollBy({ top: offset, left: offset, behavior: 'smooth' });
-  };
-
-  // Toast notifier
-  const addToast = (type, title, message) => {
-    const toastId = Date.now();
-    setToasts((prev) => [...prev, { id: toastId, type, title, message }]);
-    setTimeout(() => {
-      setToasts((prev) => prev.filter((t) => t.id !== toastId));
-    }, 3200);
   };
 
   // Add to Cart
@@ -375,7 +367,7 @@ export default function ProductDetailPage() {
 
   return (
     <div className="cf-store-container cf-pdp-wrapper">
-      <ToastContainer toasts={toasts} onClose={(tId) => setToasts((prev) => prev.filter((t) => t.id !== tId))} />
+      <ToastContainer toasts={toasts} onClose={removeToast} />
 
       {/* 1. Breadcrumb Navigation Bar */}
       <nav className="cf-pdp-breadcrumb" aria-label="Breadcrumb">

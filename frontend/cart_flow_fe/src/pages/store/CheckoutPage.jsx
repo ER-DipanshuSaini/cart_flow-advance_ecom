@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { useCart } from '../../context/CartContext';
 import { useAuth } from '../../context/AuthContext';
+import { useToasts } from '../../hooks/useToasts';
 import { INDIAN_STATES } from '../../data/customerDefaults';
 import {
   createAddressApi,
@@ -101,16 +102,8 @@ export default function CheckoutPage() {
   const [couponInput, setCouponInput] = useState('');
 
   // Toasts & Loading State
-  const [toasts, setToasts] = useState([]);
+  const { toasts, addToast, removeToast } = useToasts();
   const [loading, setLoading] = useState(false);
-
-  const addToast = (type, title, message) => {
-    const id = Date.now() + Math.random();
-    setToasts((prev) => [...prev, { id, type, title, message }]);
-    setTimeout(() => {
-      setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 3400);
-  };
 
   const shippingFee = cartSubtotal >= 1999 ? 0 : 99;
   const taxFee = Math.round(cartSubtotal * 0.05);
@@ -373,10 +366,7 @@ export default function CheckoutPage() {
 
   return (
     <div className="cf-store-container cf-checkout-page-wrap">
-      <ToastContainer
-        toasts={toasts}
-        onClose={(id) => setToasts((prev) => prev.filter((t) => t.id !== id))}
-      />
+      <ToastContainer toasts={toasts} onClose={removeToast} />
 
       <div className="cf-shop-breadcrumb">
         <Link to="/">Home</Link>

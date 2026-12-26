@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useToasts } from '../../hooks/useToasts';
 import {
   Button,
   Badge,
@@ -92,20 +93,8 @@ export default function ShowcasePage() {
   // Overlays / Drawer states
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
-  const [toasts, setToasts] = useState([]);
+  const { toasts, addToast, removeToast } = useToasts();
   const [cartQuantity, setCartQuantity] = useState(1);
-
-  const addToast = (type, title, message) => {
-    const id = Date.now();
-    setToasts((prev) => [...prev, { id, type, title, message }]);
-    setTimeout(() => {
-      setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 3500);
-  };
-
-  const removeToast = (id) => {
-    setToasts((prev) => prev.filter((t) => t.id !== id));
-  };
 
   const paginatedRows = FULL_PROCESS_DATA.slice(
     (currentPage - 1) * pageSize,
