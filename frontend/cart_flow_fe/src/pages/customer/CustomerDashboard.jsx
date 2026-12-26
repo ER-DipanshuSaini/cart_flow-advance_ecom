@@ -13,7 +13,6 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { useCart } from '../../context/CartContext';
 import {
-  DEFAULT_SAMPLE_ORDERS,
   DEFAULT_SAMPLE_COMPLAINTS,
   getTicketTimelogs,
   formatDateTime,
@@ -33,6 +32,11 @@ import {
   submitProductReviewApi,
   toggleWishlistApi,
 } from '../../services/catalogApi';
+import {
+  cancelCustomerOrderApi,
+  listCustomerOrdersApi,
+  mapCustomerOrder,
+} from '../../services/ordersApi';
 import OrdersTab from './components/OrdersTab';
 import WishlistTab from './components/WishlistTab';
 import TicketsTab from './components/TicketsTab';
@@ -69,8 +73,11 @@ export default function CustomerDashboard() {
 
   const { toasts, addToast, removeToast } = useToasts();
 
-  // Shared persisted customer states via reusable hook
-  const [orders, setOrders] = useLocalStorageState('cf_customer_orders', DEFAULT_SAMPLE_ORDERS);
+  // Shared persisted customer states
+  const [orders, setOrders] = useState([]);
+  const [ordersLoaded, setOrdersLoaded] = useState(false);
+  const [loadingOrders, setLoadingOrders] = useState(false);
+  const [ordersError, setOrdersError] = useState('');
   const [wishlistItems, setWishlistItems] = useState([]);
   const [wishlistLoaded, setWishlistLoaded] = useState(false);
   const [loadingWishlist, setLoadingWishlist] = useState(false);
@@ -154,12 +161,33 @@ export default function CustomerDashboard() {
     }
   }, [customer?.id, activeTab]);
 
-  // Seed defaults cleanly if localStorage held empty array for orders/complaints on initial demo visit
-  useEffect(() => {
-    if (Array.isArray(orders) && orders.length === 0) {
-      setOrders(DEFAULT_SAMPLE_ORDERS);
+  const refreshOrders = async () => {
+    if (!customer?.id) return;
+    setLoadingOrders(true);
+    setOrdersError('');
+    try {
+      const res = await listCustomerOrdersApi({ page_size: 50 });
+      const rows = Array.isArray(res?.data) ? res.data : [];
+      setOrders(rows.map(mapCustomerOrder).filter(Boolean));
+      setOrdersLoaded(true);
+    } catch (err) {
+      setOrdersError(err?.message || 'Could not load your orders. Please try again.');
+    } finally {
+      setLoadingOrders(false);
     }
-  }, []);
+  };
+
+  useEffect(() => {
+    if (!customer?.id) {
+      setOrders([]);
+      setOrdersLoaded(false);
+      setOrdersError('');
+      return;
+    }
+    if (activeTab === 'orders') {
+      refreshOrders();
+    }
+  }, [customer?.id, activeTab]);
 
   useEffect(() => {
     if (Array.isArray(complaints) && complaints.length === 0) {
@@ -334,41 +362,36 @@ export default function CustomerDashboard() {
     });
   };
 
-  const handleConfirmCancelOrder = ({ reason, note }) => {
-    const orderId = cancelModal.order?.id;
-    if (!orderId) return;
-    setOrders((prev) =>
-      prev.map((o) =>
-        o.id === orderId
-          ? {
-            ...o,
-            status: 'Cancelled',
-            cancelReason: reason,
-            cancelNote: note.trim(),
-            cancelledAt: new Date().toLocaleDateString('en-IN', {
-              day: 'numeric',
-              month: 'short',
-              year: 'numeric',
-            }),
-            courier: `Order cancelled (${reason})`,
-          }
-          : o
-      )
-    );
-    setCancelModal({ open: false, order: null });
-    addToast('info', 'Order Cancelled', `Order ${orderId} cancelled: ${reason}`);
+  const handleConfirmCancelOrder = async ({ reason, note }) => {
+    const orderTarget = cancelModal.order;
+    if (!orderTarget?.dbId) return;
+    const fullReason = note?.trim() ? `${reason}: ${note.trim()}` : reason;
+    try {
+      await cancelCustomerOrderApi(orderTarget.dbId, fullReason);
+      await refreshOrders();
+      setCancelModal({ open: false, order: null });
+      addToast('info', 'Order Cancelled', `Order ${orderTarget.id} cancelled: ${reason}`);
+    } catch (err) {
+      addToast('error', 'Cancel Failed', err?.message || 'Could not cancel this order.');
+    }
   };
 
-  const handleBuyAgain = (item, idx) => {
+  const handleBuyAgain = (item) => {
+    if (!item?.id || !item?.variantId) {
+      if (item?.id) navigate(`/product/${item.id}`);
+      return;
+    }
+    const variantLabel = item.color ? `${item.size} • ${item.color}` : item.size || 'Standard';
     addToCart(
       {
-        id: item.id || `reorder-${idx}`,
+        id: item.id,
         title: item.title,
         price: item.price,
         imageUrl: item.image,
       },
       1,
-      item.size || 'Standard'
+      variantLabel,
+      item.variantId
     );
     addToast('success', 'Added to Bag', `${item.title} added to your shopping bag.`);
   };
@@ -533,7 +556,7 @@ export default function CustomerDashboard() {
   };
 
   const sidebarItems = [
-    { id: 'orders', label: 'My Orders', icon: Package, count: orders.length },
+    { id: 'orders', label: 'My Orders', icon: Package, ...(ordersLoaded ? { count: orders.length } : {}) },
     { id: 'wishlist', label: 'Wishlist', icon: Heart, ...(wishlistLoaded ? { count: wishlistItems.length } : {}) },
     { id: 'tickets', label: 'Raised Tickets', icon: Ticket, count: complaints.length },
     { id: 'profile', label: 'Profile Details', icon: User },
@@ -635,6 +658,9 @@ export default function CustomerDashboard() {
           {activeTab === 'orders' && (
             <OrdersTab
               orders={orders}
+              loading={loadingOrders}
+              error={ordersError}
+              onRetry={refreshOrders}
               complaints={complaints}
               getItemReview={getItemReview}
               onOpenProduct={handleOpenProduct}

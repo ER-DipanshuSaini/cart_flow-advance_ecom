@@ -25,17 +25,18 @@ IsOrdersAdmin = require_admin_roles(User.AdminRole.ORDERS_LOGISTICS)
 
 class CustomerOrderViewSet(viewsets.ReadOnlyModelViewSet):
     permission_classes = [IsActiveCustomer]
-
-    def get_serializer_class(self):
-        if self.action == "retrieve":
-            return OrderDetailSerializer
-        return OrderListSerializer
+    serializer_class = OrderDetailSerializer
 
     def get_queryset(self):
         return (
             Order.objects.filter(user=self.request.user)
             .select_related("user", "address")
-            .prefetch_related("items", "timeline", "payments")
+            .prefetch_related(
+                "items__product__images",
+                "items__variant__product_size",
+                "timeline",
+                "payments",
+            )
         )
 
     @action(detail=False, methods=["post"])

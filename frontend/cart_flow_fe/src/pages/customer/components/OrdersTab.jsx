@@ -9,15 +9,15 @@ import {
   Receipt,
   MessageSquareWarning,
   XCircle,
-  Ticket
+  Ticket,
+  AlertCircle
 } from 'lucide-react';
-import { Button, Badge, Pagination } from '../../../components/ui';
+import { Button, Badge, Pagination, WaveLoader } from '../../../components/ui';
 import { StarRatingDisplay } from '../../../components/ui/Reviews/ProductReviews';
 import EmptyState from '../../../components/common/EmptyState';
 import VariantCapsules from '../../../components/common/VariantCapsules';
 import { usePaginatedList } from '../../../hooks/usePaginatedList';
 import { getOrderBadgeVariant, getTicketBadgeVariant } from '../../../data/customerDefaults';
-import { PRODUCTS } from '../../../data/products';
 
 const ORDERS_PER_PAGE = 3;
 
@@ -30,6 +30,9 @@ const FULFILLMENT_STAGES = [
 
 export default function OrdersTab({
   orders,
+  loading = false,
+  error = '',
+  onRetry,
   complaints,
   getItemReview,
   onOpenProduct,
@@ -59,7 +62,20 @@ export default function OrdersTab({
         </Button>
       </div>
 
-      {orders.length === 0 ? (
+      {loading ? (
+        <div style={{ padding: '3.5rem 1rem', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.85rem', color: 'var(--cf-text-muted)' }}>
+          <WaveLoader size="md" variant="primary" />
+          <span style={{ fontSize: '0.86rem', fontWeight: 500 }}>Loading your orders...</span>
+        </div>
+      ) : error ? (
+        <EmptyState
+          icon={AlertCircle}
+          title="Could Not Load Orders"
+          description={error}
+          actionLabel="Retry"
+          onAction={onRetry}
+        />
+      ) : orders.length === 0 ? (
         <EmptyState
           icon={Package}
           title="No orders yet"
@@ -169,9 +185,8 @@ export default function OrdersTab({
                   <div className="cf-order-items-grid">
                     {order.items.map((item, idx) => {
                       const itemReview = getItemReview(order.id, item.id);
-                      const matchedProd = PRODUCTS.find((p) => Number(p.id) === Number(item.id));
-                      const itemColor = item.color || matchedProd?.colors?.[0] || '';
-                      const itemColorHex = item.colorHex || matchedProd?.colors?.[0] || '';
+                      const itemColor = item.color || '';
+                      const itemColorHex = item.colorHex || '';
                       return (
                         <div
                           key={idx}
