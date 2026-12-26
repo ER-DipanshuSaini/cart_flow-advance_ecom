@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { STORE_CONFIG } from '../config/storeConfig';
 import { useAuth } from './AuthContext';
 import {
   addCartItemApi,
@@ -129,7 +130,10 @@ export function CartProvider({ children }) {
         : typeof product.stockQty === 'number'
           ? product.stockQty
           : undefined;
-    const maxCap = typeof stockQty === 'number' && stockQty > 0 ? Math.min(10, stockQty) : 10;
+    const maxCap =
+      typeof stockQty === 'number' && stockQty > 0
+        ? Math.min(STORE_CONFIG.MAX_CART_ITEM_QTY, stockQty)
+        : STORE_CONFIG.MAX_CART_ITEM_QTY;
 
     if (customer?.id && resolvedVariantId) {
       try {
@@ -211,8 +215,8 @@ export function CartProvider({ children }) {
     const target = findTargetItem(id, variant);
     const targetMaxCap =
       typeof target?.stockQty === 'number' && target.stockQty > 0
-        ? Math.min(10, target.stockQty)
-        : 10;
+        ? Math.min(STORE_CONFIG.MAX_CART_ITEM_QTY, target.stockQty)
+        : STORE_CONFIG.MAX_CART_ITEM_QTY;
     const clampedQty = Math.min(targetMaxCap, quantity);
 
     if (customer?.id && target?.cartItemId) {

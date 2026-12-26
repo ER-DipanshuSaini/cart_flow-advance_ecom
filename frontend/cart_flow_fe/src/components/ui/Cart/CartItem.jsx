@@ -1,6 +1,7 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Minus, Plus, Trash2 } from 'lucide-react';
+import { STORE_CONFIG } from '../../../config/storeConfig';
 import VariantCapsules from '../../common/VariantCapsules';
 import './Cart.css';
 
@@ -14,7 +15,7 @@ export default function CartItem({
   price,
   originalPrice,
   stockQty,
-  maxQty = 10,
+  maxQty = STORE_CONFIG.MAX_CART_ITEM_QTY,
   quantity = 1,
   imageUrl,
   onQuantityChange,

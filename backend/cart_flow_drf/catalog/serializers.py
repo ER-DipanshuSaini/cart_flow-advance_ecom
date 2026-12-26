@@ -6,6 +6,11 @@ from django.db import transaction
 from django.db.models import Avg, Count
 from rest_framework import serializers
 
+from config.store_config import (
+    LIMITED_STOCK_DISPLAY_THRESHOLD,
+    LOW_STOCK_DISPLAY_THRESHOLD,
+)
+
 from .models import (
     Catalog,
     Product,
@@ -163,9 +168,9 @@ class StorefrontVariantSerializer(serializers.ModelSerializer):
     def get_stock_status(self, obj):
         if obj.qty <= 0:
             return "Out of Stock"
-        if obj.qty <= 10:
+        if obj.qty <= LOW_STOCK_DISPLAY_THRESHOLD:
             return f"Only {obj.qty} left"
-        if obj.qty <= 15:
+        if obj.qty <= LIMITED_STOCK_DISPLAY_THRESHOLD:
             return "Limited Stock"
         return "In Stock"
 

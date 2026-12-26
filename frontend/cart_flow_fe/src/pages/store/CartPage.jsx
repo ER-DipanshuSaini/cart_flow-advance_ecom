@@ -2,6 +2,7 @@ import React from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ShoppingBag, ArrowLeft, ArrowRight } from 'lucide-react';
 import { useCart } from '../../context/CartContext';
+import { STORE_CONFIG } from '../../config/storeConfig';
 import { Button, CartItem, OrderSummary } from '../../components/ui';
 import './StorePages.css';
 
@@ -92,7 +93,7 @@ export default function CartPage() {
           <div className="cf-cart-summary-column">
             <OrderSummary
               subtotal={cartSubtotal}
-              shipping={cartSubtotal >= 1999 ? 0 : 99}
+              shipping={cartSubtotal >= STORE_CONFIG.FREE_SHIPPING_THRESHOLD ? 0 : STORE_CONFIG.STANDARD_SHIPPING_FEE}
               discount={couponDiscount}
               appliedCoupon={appliedCoupon}
               onApplyCoupon={applyCoupon}

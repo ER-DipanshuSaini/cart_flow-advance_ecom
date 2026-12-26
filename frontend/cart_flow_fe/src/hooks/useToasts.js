@@ -1,9 +1,10 @@
 import { useState, useCallback } from 'react';
+import { STORE_CONFIG } from '../config/storeConfig';
 
 /**
  * Reusable toast notification state manager.
  */
-export function useToasts(autoDismissMs = 5000) {
+export function useToasts(autoDismissMs = STORE_CONFIG.DEFAULT_TOAST_DURATION_MS) {
   const [toasts, setToasts] = useState([]);
 
   const removeToast = useCallback((id) => {

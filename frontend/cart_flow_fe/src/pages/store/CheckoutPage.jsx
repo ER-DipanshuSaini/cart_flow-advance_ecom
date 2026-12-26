@@ -20,6 +20,7 @@ import {
 import { useCart } from '../../context/CartContext';
 import { useAuth } from '../../context/AuthContext';
 import { useToasts } from '../../hooks/useToasts';
+import { STORE_CONFIG } from '../../config/storeConfig';
 import { INDIAN_STATES } from '../../data/customerDefaults';
 import {
   createAddressApi,
@@ -105,14 +106,15 @@ export default function CheckoutPage() {
   const { toasts, addToast, removeToast } = useToasts();
   const [loading, setLoading] = useState(false);
 
-  const shippingFee = cartSubtotal >= 1999 ? 0 : 99;
+  const shippingFee =
+    cartSubtotal >= STORE_CONFIG.FREE_SHIPPING_THRESHOLD ? 0 : STORE_CONFIG.STANDARD_SHIPPING_FEE;
   const taxFee = 0;
   const totalAmount = Math.max(0, cartSubtotal + shippingFee - couponDiscount);
 
-  // 7-Day Estimated Delivery Date
+  // Estimated Delivery Date
   const estimatedDeliveryDate = useMemo(() => {
     const date = new Date();
-    date.setDate(date.getDate() + 7);
+    date.setDate(date.getDate() + STORE_CONFIG.STANDARD_DELIVERY_DAYS);
     return date.toLocaleDateString('en-IN', {
       weekday: 'long',
       day: 'numeric',

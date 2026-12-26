@@ -1,6 +1,7 @@
 from rest_framework import serializers
 
 from catalog.models import Product, ProductVariant
+from config.store_config import MAX_CART_ITEM_QTY
 
 from .models import CartItem
 
@@ -45,9 +46,6 @@ class CartItemSerializer(serializers.ModelSerializer):
             return None
         request = self.context.get("request")
         return request.build_absolute_uri(img.image.url) if request else img.image.url
-
-
-MAX_CART_ITEM_QTY = 10
 
 
 class CartItemAddSerializer(serializers.Serializer):

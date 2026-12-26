@@ -37,6 +37,7 @@ import {
 import { useCart } from '../../context/CartContext';
 import { useAuth } from '../../context/AuthContext';
 import { useToasts } from '../../hooks/useToasts';
+import { STORE_CONFIG } from '../../config/storeConfig';
 import { Button, ProductCard, ProductReviews, ToastContainer, Modal, WaveLoader, sanitizeRichHtml, stripHtmlTags } from '../../components/ui';
 import EmptyState from '../../components/common/EmptyState';
 import './StorePages.css';
@@ -185,7 +186,7 @@ export default function ProductDetailPage() {
       ? selectedVariant.stockStatus
       : '';
   const lowMatch = stockLabel.match(/^Only\s+(\d+)\s+left$/i);
-  const MAX_QTY_PER_ITEM = 10;
+  const MAX_QTY_PER_ITEM = STORE_CONFIG.MAX_CART_ITEM_QTY;
   const maxSelectableQty = lowMatch
     ? Math.min(MAX_QTY_PER_ITEM, Number(lowMatch[1]))
     : MAX_QTY_PER_ITEM;

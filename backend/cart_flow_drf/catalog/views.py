@@ -9,6 +9,11 @@ from rest_framework.permissions import AllowAny
 
 from accounts.permissions import IsActiveAdminUser, IsActiveCustomer
 from config.responses import api_error, api_success
+from config.store_config import (
+    MAX_RELATED_PRODUCTS,
+    MAX_REVIEW_COMMENT_LENGTH,
+    MAX_REVIEW_IMAGES,
+)
 from orders.models import Order, OrderItem
 
 from .models import (
@@ -131,7 +136,7 @@ class StorefrontProductViewSet(viewsets.ReadOnlyModelViewSet):
                 scored.append((overlap, candidate))
 
         scored.sort(key=lambda item: (-item[0], -item[1].created_at.timestamp()))
-        related_products = [item[1] for item in scored[:4]]
+        related_products = [item[1] for item in scored[:MAX_RELATED_PRODUCTS]]
         serializer = StorefrontProductListSerializer(
             related_products, many=True, context=self.get_serializer_context()
         )
@@ -190,10 +195,10 @@ class StorefrontProductViewSet(viewsets.ReadOnlyModelViewSet):
         if rating_val < Decimal("0.5") or rating_val > Decimal("5.0") or (rating_val * 2) % 1 != 0:
             return api_error("Rating must be between 0.5 and 5.0 in 0.5 increments.")
 
-        comment = str(request.data.get("comment") or "").strip()[:600]
+        comment = str(request.data.get("comment") or "").strip()[:MAX_REVIEW_COMMENT_LENGTH]
         uploaded_images = request.FILES.getlist("images")
-        if len(uploaded_images) > 4:
-            return api_error("You can attach a maximum of 4 images.")
+        if len(uploaded_images) > MAX_REVIEW_IMAGES:
+            return api_error(f"You can attach a maximum of {MAX_REVIEW_IMAGES} images.")
 
         with transaction.atomic():
             review = ProductReview.objects.create(

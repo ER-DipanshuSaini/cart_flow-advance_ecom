@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Star, AlertCircle, UploadCloud, X, Check } from 'lucide-react';
+import { STORE_CONFIG } from '../../../config/storeConfig';
 import Button from '../Button/Button';
 import Modal from '../Modal/Modal';
 import Textarea from '../Input/Textarea';
@@ -40,8 +41,8 @@ export default function WriteReviewModal({
     const files = Array.from(e.target.files || []);
     if (!files.length) return;
 
-    if (formUploadedImages.length + files.length > 4) {
-      setFormError('You can attach a maximum of 4 images.');
+    if (formUploadedImages.length + files.length > STORE_CONFIG.MAX_REVIEW_IMAGES) {
+      setFormError(`You can attach a maximum of ${STORE_CONFIG.MAX_REVIEW_IMAGES} images.`);
       return;
     }
 
@@ -161,14 +162,14 @@ export default function WriteReviewModal({
           placeholder="Share your experience with the fabric, fit, and overall quality..."
           value={formComment}
           onChange={(e) => setFormComment(e.target.value)}
-          maxLength={600}
-          helperText={`${formComment.length} / 600 characters`}
+          maxLength={STORE_CONFIG.MAX_REVIEW_COMMENT_LENGTH}
+          helperText={`${formComment.length} / ${STORE_CONFIG.MAX_REVIEW_COMMENT_LENGTH} characters`}
         />
 
         {/* Individual Image Upload Section */}
         <div className="cf-ui-form-group">
           <label className="cf-ui-label">
-            Upload Photos (Up to 4 images)
+            Upload Photos (Up to {STORE_CONFIG.MAX_REVIEW_IMAGES} images)
           </label>
 
           <input
@@ -185,7 +186,7 @@ export default function WriteReviewModal({
               type="button"
               className="cf-photo-upload-trigger-btn"
               onClick={() => fileInputRef.current?.click()}
-              disabled={formUploadedImages.length >= 4}
+              disabled={formUploadedImages.length >= STORE_CONFIG.MAX_REVIEW_IMAGES}
             >
               <UploadCloud size={18} />
               <span>Choose Photos</span>
