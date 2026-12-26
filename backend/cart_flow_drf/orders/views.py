@@ -44,7 +44,7 @@ class CustomerOrderViewSet(viewsets.ReadOnlyModelViewSet):
         serializer.is_valid(raise_exception=True)
         order = serializer.save()
         return api_success(
-            data=OrderDetailSerializer(order).data,
+            data=OrderDetailSerializer(order, context={"request": request}).data,
             message="Order placed successfully.",
             status_code=status.HTTP_201_CREATED,
         )

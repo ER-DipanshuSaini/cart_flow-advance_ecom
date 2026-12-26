@@ -7,6 +7,7 @@ from accounts.models import CustomerAddress
 from accounts.serializers import CustomerAddressSerializer
 from cart.models import CartItem
 from catalog.models import ProductVariant
+from config.store_config import SHIPPING_FEE
 
 from .models import Order, OrderItem, OrderTimelineEvent
 
@@ -153,9 +154,9 @@ class CheckoutSerializer(serializers.Serializer):
             variant.qty -= ci.quantity
             variant.save(update_fields=["qty", "updated_at"])
 
-        shipping_fee = Decimal("0.00")
+        shipping_fee = Decimal(str(SHIPPING_FEE))
         tax = Decimal("0.00")
-        total = subtotal + shipping_fee + tax
+        total = subtotal + shipping_fee
 
         payment_method = validated_data["payment_method"]
         payment_status = (

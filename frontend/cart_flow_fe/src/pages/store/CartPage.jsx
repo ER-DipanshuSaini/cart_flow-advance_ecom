@@ -93,7 +93,7 @@ export default function CartPage() {
           <div className="cf-cart-summary-column">
             <OrderSummary
               subtotal={cartSubtotal}
-              shipping={cartSubtotal >= STORE_CONFIG.FREE_SHIPPING_THRESHOLD ? 0 : STORE_CONFIG.STANDARD_SHIPPING_FEE}
+              shipping={STORE_CONFIG.SHIPPING_FEE}
               discount={couponDiscount}
               appliedCoupon={appliedCoupon}
               onApplyCoupon={applyCoupon}

@@ -27,6 +27,7 @@ import {
   listAddressesApi,
   mapApiAddress,
 } from '../../services/accountsApi';
+import { placeOrderApi } from '../../services/ordersApi';
 import { Button, Input, Select, Card, ToastContainer, WaveLoader } from '../../components/ui';
 import VariantCapsules from '../../components/common/VariantCapsules';
 import './StorePages.css';
@@ -106,9 +107,7 @@ export default function CheckoutPage() {
   const { toasts, addToast, removeToast } = useToasts();
   const [loading, setLoading] = useState(false);
 
-  const shippingFee =
-    cartSubtotal >= STORE_CONFIG.FREE_SHIPPING_THRESHOLD ? 0 : STORE_CONFIG.STANDARD_SHIPPING_FEE;
-  const taxFee = 0;
+  const shippingFee = STORE_CONFIG.SHIPPING_FEE;
   const totalAmount = Math.max(0, cartSubtotal + shippingFee - couponDiscount);
 
   // Estimated Delivery Date
@@ -231,7 +230,7 @@ export default function CheckoutPage() {
     addToast('success', 'Address Saved', 'New delivery address added and selected.');
   };
 
-  const handlePlaceOrder = (e) => {
+  const handlePlaceOrder = async (e) => {
     e.preventDefault();
 
     if (!customer?.id) {
@@ -243,10 +242,48 @@ export default function CheckoutPage() {
       return;
     }
 
-
     setLoading(true);
-    setTimeout(() => {
-      const orderId = 'CF-' + Math.floor(10000 + Math.random() * 90000);
+    try {
+      let resolvedAddressId = activeSavedAddress?.id;
+      let resolvedDeliveryAddress = activeSavedAddress
+        ? { ...activeSavedAddress, email: customer?.email || email }
+        : null;
+
+      if (selectedAddressId === 'new') {
+        const addrRes = await createAddressApi({
+          label: 'Home',
+          full_name: fullName.trim(),
+          phone: phone.trim(),
+          line1: addressLine.trim(),
+          line2: landmark.trim(),
+          city: city.trim(),
+          state: stateName.trim(),
+          pincode: postalCode.trim(),
+          country,
+          is_default: savedAddresses.length === 0,
+        });
+        const createdAddr = mapApiAddress(addrRes?.data);
+        if (!createdAddr?.id) {
+          throw new Error('Could not save delivery address.');
+        }
+        resolvedAddressId = createdAddr.id;
+        resolvedDeliveryAddress = { ...createdAddr, email: customer?.email || email };
+        setSavedAddresses((prev) => [createdAddr, ...prev]);
+        setSelectedAddressId(createdAddr.id);
+      }
+
+      if (!resolvedAddressId) {
+        throw new Error('Please select a valid delivery address.');
+      }
+
+      const backendPaymentMethod = paymentMethod === 'cod' ? 'COD' : 'Online';
+      const res = await placeOrderApi({
+        addressId: resolvedAddressId,
+        paymentMethod: backendPaymentMethod,
+      });
+      const order = res?.data || {};
+      const orderId = order.order_number || `CF-${order.id}`;
+
       const gatewayMeta = {
         cod: {
           gateway: 'Cash on Delivery (COD)',
@@ -257,92 +294,76 @@ export default function CheckoutPage() {
         },
         razorpay: {
           gateway: 'Razorpay',
-          transactionId: `pay_Rzp${Math.floor(10000000 + Math.random() * 90000000)}`,
+          transactionId: `pay_Rzp_${orderId}`,
           method: 'UPI / Card / NetBanking',
           paymentState: 'Captured',
           status: 'SUCCESS',
         },
         cashfree: {
           gateway: 'Cashfree',
-          transactionId: `cf_pay_${Math.floor(10000000 + Math.random() * 90000000)}`,
+          transactionId: `cf_pay_${orderId}`,
           method: 'UPI / Card / Pay Later',
           paymentState: 'Success',
           status: 'SUCCESS',
         },
       }[paymentMethod];
 
-      const resolvedDeliveryAddress = activeSavedAddress
-        ? { ...activeSavedAddress, email: customer?.email || email }
-        : {
-          name: fullName.trim(),
-          phone: phone.trim(),
-          email: email.trim(),
-          address: addressLine.trim(),
-          landmark: landmark.trim(),
-          city: city.trim(),
-          state: stateName.trim(),
-          postalCode: postalCode.trim(),
-          country,
-        };
+      const orderItems = Array.isArray(order.items) && order.items.length > 0
+        ? order.items.map((item) => ({
+            id: item.product_id || item.id,
+            title: item.product_title,
+            variant: [item.size, item.color && item.color !== 'no-color' ? item.color : '']
+              .filter(Boolean)
+              .join(' • ') || 'Standard',
+            price: Number(item.unit_price || 0),
+            quantity: Number(item.quantity || 1),
+            imageUrl: item.product_image || '/placeholder-product.svg',
+          }))
+        : cartItems;
 
       const orderPayload = {
+        orderDbId: order.id,
         orderId,
-        items: cartItems,
-        subtotal: cartSubtotal,
-        shippingFee,
-        taxFee,
+        items: orderItems,
+        subtotal: Number(order.subtotal ?? cartSubtotal),
+        shippingFee: Number(order.shipping_fee ?? shippingFee),
+        taxFee: 0,
         couponDiscount,
-        totalAmount,
+        totalAmount: Number(order.total ?? totalAmount),
         paymentMethod,
         gatewayResponse: gatewayMeta,
         deliveryAddress: resolvedDeliveryAddress,
         estimatedDeliveryDate,
-        createdAt: new Date().toLocaleString('en-IN', {
-          day: 'numeric',
-          month: 'short',
-          year: 'numeric',
-          hour: '2-digit',
-          minute: '2-digit',
-        }),
+        createdAt: order.created_at
+          ? new Date(order.created_at).toLocaleString('en-IN', {
+              day: 'numeric',
+              month: 'short',
+              year: 'numeric',
+              hour: '2-digit',
+              minute: '2-digit',
+            })
+          : new Date().toLocaleString('en-IN', {
+              day: 'numeric',
+              month: 'short',
+              year: 'numeric',
+              hour: '2-digit',
+              minute: '2-digit',
+            }),
       };
 
       try {
         sessionStorage.setItem('cf_last_order', JSON.stringify(orderPayload));
-        const existingOrders = JSON.parse(localStorage.getItem('cf_customer_orders') || '[]');
-        const accountOrder = {
-          id: orderId,
-          date: new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }),
-          total: Math.round(totalAmount),
-          status: 'Confirmed',
-          courier: 'CartFlow Express • Dispatching Soon',
-          estimatedDelivery: estimatedDeliveryDate,
-          currentStage: 1,
-          paymentMethod,
-          gatewayResponse: gatewayMeta,
-          deliveryAddress: resolvedDeliveryAddress,
-          subtotal: cartSubtotal,
-          shippingFee,
-          taxFee,
-          couponDiscount,
-          createdAt: orderPayload.createdAt,
-          items: cartItems.map((item) => ({
-            id: item.id,
-            title: item.title,
-            size: item.variant || 'Standard',
-            price: item.price,
-            qty: item.quantity,
-            image: item.imageUrl,
-          })),
-        };
-        localStorage.setItem('cf_customer_orders', JSON.stringify([accountOrder, ...existingOrders]));
       } catch {
         // ignore storage errors
       }
 
-      setLoading(false);
-      clearCart();
+      await clearCart();
       navigate('/order-confirmation', { state: orderPayload });
-    }, 750);
+    } catch (err) {
+      addToast('error', 'Order Failed', err?.message || 'Could not place your order. Please try again.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   if (cartItems.length === 0) {

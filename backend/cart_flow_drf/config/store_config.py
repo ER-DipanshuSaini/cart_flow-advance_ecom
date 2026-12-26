@@ -8,6 +8,7 @@ matching value in:
 
 Shared keys that MUST match on both Backend and Frontend:
   - MAX_CART_ITEM_QTY
+  - SHIPPING_FEE
   - MAX_REVIEW_IMAGES
   - MAX_REVIEW_COMMENT_LENGTH
   - LOW_STOCK_DISPLAY_THRESHOLD (frontend parses "Only <qty> left")
@@ -18,6 +19,9 @@ request rejections, broken UX, or runtime errors/crashes.
 
 # Maximum quantity of a single product variant allowed in a cart or order.
 MAX_CART_ITEM_QTY = 10
+
+# Flat shipping fee in INR (0 means FREE shipping)
+SHIPPING_FEE = 0
 
 # Stock thresholds used by StorefrontVariantSerializer.get_stock_status:
 # - qty <= 0: "Out of Stock"

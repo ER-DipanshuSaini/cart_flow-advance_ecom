@@ -8,9 +8,9 @@
  *
  * Shared keys that MUST match on both Frontend and Backend:
  *   - MAX_CART_ITEM_QTY
+ *   - SHIPPING_FEE
  *   - MAX_REVIEW_IMAGES
  *   - MAX_REVIEW_COMMENT_LENGTH
- *   - FREE_SHIPPING_THRESHOLD / STANDARD_SHIPPING_FEE (sync with orders/views.py if enforced)
  *
  * Mismatched values between frontend UI and backend API validation can cause
  * failed requests, broken checkout/cart states, or runtime errors/crashes.
@@ -20,9 +20,8 @@ export const STORE_CONFIG = {
   // Maximum quantity a customer can add/select for a single variant (capped by available stock)
   MAX_CART_ITEM_QTY: 10,
 
-  // Shipping rules (INR)
-  FREE_SHIPPING_THRESHOLD: 1999,
-  STANDARD_SHIPPING_FEE: 99,
+  // Flat shipping fee in INR (0 means FREE shipping)
+  SHIPPING_FEE: 0,
   STANDARD_DELIVERY_DAYS: 7,
 
   // Product review limits (kept in sync with backend config/store_config.py)
