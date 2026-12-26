@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
-import { Search, Filter, X, Grid3X3, LayoutGrid, ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Search, Filter, X, Grid3X3, LayoutGrid, ArrowRight, ChevronLeft, ChevronRight, AlertCircle } from 'lucide-react';
 import {
   listStorefrontProductsApi,
   mapStorefrontProduct,
@@ -28,23 +28,26 @@ export default function ShopPage() {
   const { addToCart } = useCart();
   const [storeProducts, setStoreProducts] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
 
-  useEffect(() => {
-    let cancelled = false;
+  const loadProducts = () => {
     setLoading(true);
+    setLoadError('');
     listStorefrontProductsApi({ page_size: 100 })
       .then((prodRes) => {
-        if (cancelled) return;
         const prodRows = Array.isArray(prodRes?.data) ? prodRes.data : [];
         setStoreProducts(prodRows.map(mapStorefrontProduct).filter(Boolean));
       })
-      .catch(() => {})
+      .catch((err) => {
+        setLoadError(err?.message || 'Could not load products. Please try again.');
+      })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        setLoading(false);
       });
-    return () => {
-      cancelled = true;
-    };
+  };
+
+  useEffect(() => {
+    loadProducts();
   }, []);
 
   const catalogPills = useMemo(() => {
@@ -476,6 +479,17 @@ export default function ShopPage() {
         <div style={{ padding: '4rem 1rem', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.9rem', color: 'var(--cf-text-muted)' }}>
           <WaveLoader size="md" variant="primary" />
           <span style={{ fontSize: '0.88rem', fontWeight: 500 }}>Loading products...</span>
+        </div>
+      ) : loadError ? (
+        <div className="cf-shop-empty-state">
+          <div className="cf-empty-icon-wrap">
+            <AlertCircle size={32} />
+          </div>
+          <h3>Could not load products</h3>
+          <p>{loadError}</p>
+          <Button variant="primary" onClick={loadProducts}>
+            Retry
+          </Button>
         </div>
       ) : paginatedList.length === 0 ? (
         <div className="cf-shop-empty-state">

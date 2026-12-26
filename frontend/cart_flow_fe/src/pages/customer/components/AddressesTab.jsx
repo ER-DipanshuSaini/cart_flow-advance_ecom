@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { MapPin, Plus, Edit2, Trash2 } from 'lucide-react';
-import { Button, Badge, Pagination, Modal } from '../../../components/ui';
+import { MapPin, Plus, Edit2, Trash2, AlertCircle } from 'lucide-react';
+import { Button, Badge, Pagination, Modal, WaveLoader } from '../../../components/ui';
 import EmptyState from '../../../components/common/EmptyState';
 import AddressFormModal from '../../../components/common/AddressFormModal';
 import { usePaginatedList } from '../../../hooks/usePaginatedList';
@@ -10,6 +10,9 @@ const ADDRESSES_PER_PAGE = 4;
 export default function AddressesTab({
   customer,
   addresses,
+  loading = false,
+  error = '',
+  onRetry,
   onSaveAddress,
   onDeleteAddress,
   onSetDefaultAddress,
@@ -62,7 +65,20 @@ export default function AddressesTab({
         </Button>
       </div>
 
-      {addresses.length === 0 ? (
+      {loading ? (
+        <div style={{ padding: '3.5rem 1rem', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.85rem', color: 'var(--cf-text-muted)' }}>
+          <WaveLoader size="md" variant="primary" />
+          <span style={{ fontSize: '0.86rem', fontWeight: 500 }}>Loading saved addresses...</span>
+        </div>
+      ) : error ? (
+        <EmptyState
+          icon={AlertCircle}
+          title="Could Not Load Addresses"
+          description={error}
+          actionLabel="Retry"
+          onAction={onRetry}
+        />
+      ) : addresses.length === 0 ? (
         <EmptyState
           icon={MapPin}
           title="No saved addresses"

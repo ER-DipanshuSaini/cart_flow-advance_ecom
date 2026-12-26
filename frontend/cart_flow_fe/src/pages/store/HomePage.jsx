@@ -10,7 +10,8 @@ import {
   Check,
   Mail,
   Layers,
-  CheckCircle2
+  CheckCircle2,
+  AlertCircle
 } from 'lucide-react';
 import {
   listStorefrontCatalogsApi,
@@ -64,6 +65,7 @@ export default function HomePage() {
   const [storeProducts, setStoreProducts] = useState([]);
   const [totalProductsCount, setTotalProductsCount] = useState(0);
   const [loadingStore, setLoadingStore] = useState(true);
+  const [storeError, setStoreError] = useState('');
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -72,15 +74,14 @@ export default function HomePage() {
     return () => clearInterval(timer);
   }, []);
 
-  useEffect(() => {
-    let cancelled = false;
+  const loadStorefront = () => {
     setLoadingStore(true);
+    setStoreError('');
     Promise.all([
       listStorefrontCatalogsApi({ page_size: 10 }),
       listStorefrontProductsApi({ page_size: 8 }),
     ])
       .then(([catRes, prodRes]) => {
-        if (cancelled) return;
         const catRows = Array.isArray(catRes?.data) ? catRes.data : [];
         const prodRows = Array.isArray(prodRes?.data) ? prodRes.data : [];
         setCatalogItems(
@@ -96,13 +97,16 @@ export default function HomePage() {
         setStoreProducts(prodRows.map(mapStorefrontProduct).filter(Boolean));
         setTotalProductsCount(prodRes?.meta?.count ?? prodRows.length);
       })
-      .catch(() => {})
+      .catch((err) => {
+        setStoreError(err?.message || 'Could not load storefront data. Please try again.');
+      })
       .finally(() => {
-        if (!cancelled) setLoadingStore(false);
+        setLoadingStore(false);
       });
-    return () => {
-      cancelled = true;
-    };
+  };
+
+  useEffect(() => {
+    loadStorefront();
   }, []);
 
   const handleQuickAdd = (product) => {
@@ -200,6 +204,14 @@ export default function HomePage() {
             <WaveLoader size="md" variant="primary" />
             <span style={{ fontSize: '0.85rem', fontWeight: 500 }}>Loading catalogs...</span>
           </div>
+        ) : storeError ? (
+          <EmptyState
+            icon={AlertCircle}
+            title="Could Not Load Catalogs"
+            description={storeError}
+            actionLabel="Retry"
+            onAction={loadStorefront}
+          />
         ) : catalogItems.length === 0 ? (
           <EmptyState
             icon={Layers}
@@ -254,6 +266,14 @@ export default function HomePage() {
             <WaveLoader size="md" variant="primary" />
             <span style={{ fontSize: '0.85rem', fontWeight: 500 }}>Loading trending drops...</span>
           </div>
+        ) : storeError ? (
+          <EmptyState
+            icon={AlertCircle}
+            title="Could Not Load Products"
+            description={storeError}
+            actionLabel="Retry"
+            onAction={loadStorefront}
+          />
         ) : storeProducts.length === 0 ? (
           <EmptyState
             icon={ShoppingBag}

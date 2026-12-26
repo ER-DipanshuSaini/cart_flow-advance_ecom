@@ -73,10 +73,14 @@ export default function CustomerDashboard() {
   const [orders, setOrders] = useLocalStorageState('cf_customer_orders', DEFAULT_SAMPLE_ORDERS);
   const [wishlistItems, setWishlistItems] = useState([]);
   const [wishlistLoaded, setWishlistLoaded] = useState(false);
+  const [loadingWishlist, setLoadingWishlist] = useState(false);
+  const [wishlistError, setWishlistError] = useState('');
   const [reviews, setReviews] = useLocalStorageState('cf_product_reviews', []);
   const [complaints, setComplaints] = useLocalStorageState('cf_customer_complaints', DEFAULT_SAMPLE_COMPLAINTS);
   const [addresses, setAddresses] = useState([]);
   const [addressesLoaded, setAddressesLoaded] = useState(false);
+  const [loadingAddresses, setLoadingAddresses] = useState(false);
+  const [addressesError, setAddressesError] = useState('');
   const [savingProfile, setSavingProfile] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [profileErrors, setProfileErrors] = useState({});
@@ -96,13 +100,33 @@ export default function CustomerDashboard() {
   });
 
   const refreshAddresses = async () => {
+    setLoadingAddresses(true);
+    setAddressesError('');
     try {
       const res = await listAddressesApi();
       const rows = Array.isArray(res?.data) ? res.data : [];
       setAddresses(rows.map(mapApiAddress));
       setAddressesLoaded(true);
-    } catch {
-      // handled when unauthenticated
+    } catch (err) {
+      setAddressesError(err?.message || 'Could not load saved addresses. Please try again.');
+    } finally {
+      setLoadingAddresses(false);
+    }
+  };
+
+  const refreshWishlist = async () => {
+    if (!customer?.id) return;
+    setLoadingWishlist(true);
+    setWishlistError('');
+    try {
+      const res = await listWishlistApi({ page_size: 100 });
+      const rows = Array.isArray(res?.data) ? res.data : [];
+      setWishlistItems(rows.map((row) => mapStorefrontProduct(row.product)).filter(Boolean));
+      setWishlistLoaded(true);
+    } catch (err) {
+      setWishlistError(err?.message || 'Could not load your wishlist. Please try again.');
+    } finally {
+      setLoadingWishlist(false);
     }
   };
 
@@ -110,6 +134,7 @@ export default function CustomerDashboard() {
     if (!customer?.id) {
       setAddresses([]);
       setAddressesLoaded(false);
+      setAddressesError('');
       return;
     }
     if (activeTab === 'addresses') {
@@ -121,26 +146,12 @@ export default function CustomerDashboard() {
     if (!customer?.id) {
       setWishlistItems([]);
       setWishlistLoaded(false);
+      setWishlistError('');
       return;
     }
-    if (activeTab !== 'wishlist') return;
-    let cancelled = false;
-    listWishlistApi({ page_size: 100 })
-      .then((res) => {
-        if (cancelled) return;
-        const rows = Array.isArray(res?.data) ? res.data : [];
-        const mapped = rows
-          .map((row) => mapStorefrontProduct(row.product))
-          .filter(Boolean);
-        setWishlistItems(mapped);
-        setWishlistLoaded(true);
-      })
-      .catch(() => {
-        if (!cancelled) setWishlistItems([]);
-      });
-    return () => {
-      cancelled = true;
-    };
+    if (activeTab === 'wishlist') {
+      refreshWishlist();
+    }
   }, [customer?.id, activeTab]);
 
   // Seed defaults cleanly if localStorage held empty array for orders/complaints on initial demo visit
@@ -642,6 +653,9 @@ export default function CustomerDashboard() {
           {activeTab === 'wishlist' && (
             <WishlistTab
               wishlistItems={wishlistItems}
+              loading={loadingWishlist}
+              error={wishlistError}
+              onRetry={refreshWishlist}
               onOpenProduct={handleOpenProduct}
               onMoveToCart={handleMoveWishlistToCart}
               onRemove={handleRemoveFromWishlist}
@@ -677,6 +691,9 @@ export default function CustomerDashboard() {
             <AddressesTab
               customer={customer}
               addresses={addresses}
+              loading={loadingAddresses}
+              error={addressesError}
+              onRetry={refreshAddresses}
               onSaveAddress={handleSaveAddress}
               onDeleteAddress={handleDeleteAddress}
               onSetDefaultAddress={handleSetDefaultAddress}

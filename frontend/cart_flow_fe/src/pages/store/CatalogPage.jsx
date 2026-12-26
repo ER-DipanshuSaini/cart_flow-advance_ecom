@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Search, X } from 'lucide-react';
-import { Input, WaveLoader } from '../../components/ui';
+import { ArrowRight, Search, X, AlertCircle } from 'lucide-react';
+import { Button, Input, WaveLoader } from '../../components/ui';
 import { listStorefrontCatalogsApi } from '../../services/catalogApi';
 import './StorePages.css';
 
@@ -11,13 +11,13 @@ export default function CatalogPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [catalogs, setCatalogs] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
 
-  useEffect(() => {
-    let cancelled = false;
+  const loadCatalogs = () => {
     setLoading(true);
+    setLoadError('');
     listStorefrontCatalogsApi({ page_size: 50 })
       .then((res) => {
-        if (cancelled) return;
         const rows = Array.isArray(res?.data) ? res.data : [];
         setCatalogs(
           rows.map((cat) => {
@@ -34,13 +34,16 @@ export default function CatalogPage() {
           })
         );
       })
-      .catch(() => {})
+      .catch((err) => {
+        setLoadError(err?.message || 'Could not load catalogs. Please try again.');
+      })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        setLoading(false);
       });
-    return () => {
-      cancelled = true;
-    };
+  };
+
+  useEffect(() => {
+    loadCatalogs();
   }, []);
 
   const filteredCatalogs = useMemo(() => {
@@ -106,6 +109,17 @@ export default function CatalogPage() {
         <div style={{ padding: '4rem 1rem', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.9rem', color: 'var(--cf-text-muted)' }}>
           <WaveLoader size="md" variant="primary" />
           <span style={{ fontSize: '0.88rem', fontWeight: 500 }}>Loading catalogs...</span>
+        </div>
+      ) : loadError ? (
+        <div className="cf-shop-empty-state">
+          <div className="cf-empty-icon-wrap">
+            <AlertCircle size={32} />
+          </div>
+          <h3>Could not load catalogs</h3>
+          <p>{loadError}</p>
+          <Button variant="primary" onClick={loadCatalogs}>
+            Retry
+          </Button>
         </div>
       ) : filteredCatalogs.length === 0 ? (
         <div className="cf-shop-empty-state">

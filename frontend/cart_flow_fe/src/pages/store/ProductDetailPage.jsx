@@ -63,13 +63,14 @@ export default function ProductDetailPage() {
 
   const [product, setProduct] = useState(null);
   const [loadingProduct, setLoadingProduct] = useState(true);
+  const [productError, setProductError] = useState('');
   const [relatedProducts, setRelatedProducts] = useState([]);
   const [loadingRelated, setLoadingRelated] = useState(true);
 
-  useEffect(() => {
-    let cancelled = false;
+  const fetchProductDetails = () => {
     setLoadingProduct(true);
     setLoadingRelated(true);
+    setProductError('');
     setRelatedProducts([]);
     window.scrollTo({ top: 0, behavior: 'smooth' });
 
@@ -78,28 +79,27 @@ export default function ProductDetailPage() {
       getRelatedStorefrontProductsApi(id).catch(() => ({ data: [] })),
     ])
       .then(([detailRes, relatedRes]) => {
-        if (cancelled) return;
         const mapped = detailRes?.data ? mapStorefrontProduct(detailRes.data) : null;
         setProduct(mapped);
         setIsWishlisted(Boolean(mapped?.isWishlisted));
         const relatedRows = Array.isArray(relatedRes?.data) ? relatedRes.data : [];
         setRelatedProducts(relatedRows.map(mapStorefrontProduct).filter(Boolean));
       })
-      .catch(() => {
-        if (!cancelled) {
-          setProduct(null);
-          setRelatedProducts([]);
+      .catch((err) => {
+        setProduct(null);
+        setRelatedProducts([]);
+        if (err?.statusCode !== 404) {
+          setProductError(err?.message || 'Could not load product details. Please try again.');
         }
       })
       .finally(() => {
-        if (!cancelled) {
-          setLoadingProduct(false);
-          setLoadingRelated(false);
-        }
+        setLoadingProduct(false);
+        setLoadingRelated(false);
       });
-    return () => {
-      cancelled = true;
-    };
+  };
+
+  useEffect(() => {
+    fetchProductDetails();
   }, [id]);
 
   // Gallery Images (Admin uploaded gallery or clean product placeholder)
@@ -354,6 +354,20 @@ export default function ProductDetailPage() {
         <span style={{ fontSize: '0.88rem', fontWeight: 500 }}>
           Loading product details...
         </span>
+      </div>
+    );
+  }
+
+  if (productError) {
+    return (
+      <div className="cf-store-container cf-pdp-wrapper" style={{ padding: '3rem 1rem' }}>
+        <EmptyState
+          icon={Info}
+          title="Could Not Load Product"
+          description={productError}
+          actionLabel="Retry"
+          onAction={fetchProductDetails}
+        />
       </div>
     );
   }

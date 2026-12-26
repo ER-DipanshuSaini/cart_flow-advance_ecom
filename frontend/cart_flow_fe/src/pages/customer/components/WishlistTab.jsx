@@ -1,7 +1,7 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Heart, ShoppingBag, Trash2 } from 'lucide-react';
-import { Button, Pagination } from '../../../components/ui';
+import { Heart, ShoppingBag, Trash2, AlertCircle } from 'lucide-react';
+import { Button, Pagination, WaveLoader } from '../../../components/ui';
 import EmptyState from '../../../components/common/EmptyState';
 import { usePaginatedList } from '../../../hooks/usePaginatedList';
 
@@ -9,6 +9,9 @@ const WISHLIST_PER_PAGE = 4;
 
 export default function WishlistTab({
   wishlistItems,
+  loading = false,
+  error = '',
+  onRetry,
   onOpenProduct,
   onMoveToCart,
   onRemove,
@@ -33,7 +36,20 @@ export default function WishlistTab({
         </Button>
       </div>
 
-      {wishlistItems.length === 0 ? (
+      {loading ? (
+        <div style={{ padding: '3.5rem 1rem', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.85rem', color: 'var(--cf-text-muted)' }}>
+          <WaveLoader size="md" variant="primary" />
+          <span style={{ fontSize: '0.86rem', fontWeight: 500 }}>Loading your wishlist...</span>
+        </div>
+      ) : error ? (
+        <EmptyState
+          icon={AlertCircle}
+          title="Could Not Load Wishlist"
+          description={error}
+          actionLabel="Retry"
+          onAction={onRetry}
+        />
+      ) : wishlistItems.length === 0 ? (
         <EmptyState
           icon={Heart}
           title="Your wishlist is empty"
