@@ -13,6 +13,13 @@ class CartItemSerializer(serializers.ModelSerializer):
     color = serializers.CharField(source="variant.color", read_only=True)
     stock_qty = serializers.IntegerField(source="variant.qty", read_only=True)
     unit_price = serializers.DecimalField(max_digits=10, decimal_places=2, read_only=True)
+    mrp = serializers.DecimalField(
+        source="variant.product_size.product.mrp",
+        max_digits=10,
+        decimal_places=2,
+        read_only=True,
+        default=None,
+    )
     line_total = serializers.DecimalField(max_digits=10, decimal_places=2, read_only=True)
 
     class Meta:
@@ -28,6 +35,7 @@ class CartItemSerializer(serializers.ModelSerializer):
             "stock_qty",
             "quantity",
             "unit_price",
+            "mrp",
             "line_total",
         ]
 

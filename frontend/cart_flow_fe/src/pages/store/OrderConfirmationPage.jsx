@@ -250,6 +250,14 @@ export default function OrderConfirmationPage() {
                   <span>Subtotal</span>
                   <span>₹{Math.round(subtotal).toLocaleString('en-IN')}</span>
                 </div>
+                <div className={`cf-summary-row ${couponDiscount > 0 ? 'is-discount' : ''}`}>
+                  <span>Discount</span>
+                  <span>
+                    {couponDiscount > 0
+                      ? `-₹${Math.round(couponDiscount).toLocaleString('en-IN')}`
+                      : '₹0'}
+                  </span>
+                </div>
                 <div className="cf-summary-row">
                   <span>Shipping</span>
                   <span>
@@ -260,16 +268,6 @@ export default function OrderConfirmationPage() {
                     )}
                   </span>
                 </div>
-                <div className="cf-summary-row">
-                  <span>Estimated Tax (GST 5%)</span>
-                  <span>₹{Math.round(taxFee).toLocaleString('en-IN')}</span>
-                </div>
-                {couponDiscount > 0 && (
-                  <div className="cf-summary-row is-discount">
-                    <span>Coupon Discount</span>
-                    <span>-₹{Math.round(couponDiscount).toLocaleString('en-IN')}</span>
-                  </div>
-                )}
                 <div className="cf-summary-divider" />
                 <div className="cf-summary-row is-total">
                   <span>{paymentMethod === 'cod' ? 'Total Payable at COD' : 'Total Paid'}</span>

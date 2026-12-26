@@ -9,7 +9,6 @@ import './Cart.css';
 export default function OrderSummary({
   subtotal = 0,
   shipping = 0,
-  tax = 0,
   discount = 0,
   appliedCoupon = null,
   onApplyCoupon,
@@ -20,7 +19,7 @@ export default function OrderSummary({
 }) {
   const [couponInput, setCouponInput] = useState('');
   const [couponError, setCouponError] = useState('');
-  const total = Math.max(0, subtotal + shipping + tax - discount);
+  const total = Math.max(0, subtotal + shipping - discount);
 
   const handleCouponSubmit = (e) => {
     e.preventDefault();
@@ -44,22 +43,19 @@ export default function OrderSummary({
           <span>₹{Math.round(subtotal).toLocaleString('en-IN')}</span>
         </div>
 
+        <div className={`cf-summary-row ${discount > 0 ? 'is-discount' : ''}`}>
+          <span>Discount</span>
+          <span>
+            {discount > 0
+              ? `-₹${Math.round(discount).toLocaleString('en-IN')}`
+              : '₹0'}
+          </span>
+        </div>
+
         <div className="cf-summary-row">
           <span>Estimated Shipping</span>
           <span>{shipping === 0 ? <span className="cf-summary-free">FREE</span> : `₹${Math.round(shipping).toLocaleString('en-IN')}`}</span>
         </div>
-
-        <div className="cf-summary-row">
-          <span>Estimated Tax (GST 5%)</span>
-          <span>₹{Math.round(tax).toLocaleString('en-IN')}</span>
-        </div>
-
-        {discount > 0 && (
-          <div className="cf-summary-row is-discount">
-            <span>Coupon Discount</span>
-            <span>-₹{Math.round(discount).toLocaleString('en-IN')}</span>
-          </div>
-        )}
 
         <div className="cf-summary-divider" />
 
@@ -103,15 +99,16 @@ export default function OrderSummary({
                 )}
               </div>
             ) : (
-              <form onSubmit={handleCouponSubmit} style={{ display: 'flex', gap: '8px' }}>
+              <form onSubmit={handleCouponSubmit} style={{ display: 'flex', gap: '8px', opacity: 0.65 }}>
                 <input
                   type="text"
                   value={couponInput}
+                  disabled
                   onChange={(e) => {
                     setCouponInput(e.target.value);
                     if (couponError) setCouponError('');
                   }}
-                  placeholder="Coupon code (e.g. CARTFLOW10)"
+                  placeholder="Coupon code (coming soon)"
                   style={{
                     flex: 1,
                     height: '36px',
@@ -122,9 +119,10 @@ export default function OrderSummary({
                     color: 'var(--cf-text-main)',
                     fontSize: '0.82rem',
                     outline: 'none',
+                    cursor: 'not-allowed',
                   }}
                 />
-                <Button type="submit" variant="secondary" size="sm">
+                <Button type="submit" variant="secondary" size="sm" disabled>
                   Apply
                 </Button>
               </form>

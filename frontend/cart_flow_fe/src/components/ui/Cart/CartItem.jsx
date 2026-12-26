@@ -12,6 +12,7 @@ export default function CartItem({
   title,
   variant,
   price,
+  originalPrice,
   quantity = 1,
   imageUrl,
   onQuantityChange,
@@ -78,8 +79,27 @@ export default function CartItem({
             </button>
           </div>
 
-          {/* Item Total Price */}
-          <div className="cf-cart-item-price">₹{Math.round(price * quantity).toLocaleString('en-IN')}</div>
+          {/* Item Total Price + MRP + % OFF + Unit × Qty */}
+          <div className="cf-cart-item-price-col">
+            <div className="cf-cart-item-price-top">
+              {originalPrice && originalPrice > price && (
+                <>
+                  <span className="cf-cart-item-off">
+                    {Math.round(((originalPrice - price) / originalPrice) * 100)}% OFF
+                  </span>
+                  <span className="cf-cart-item-mrp">
+                    ₹{Math.round(originalPrice * quantity).toLocaleString('en-IN')}
+                  </span>
+                </>
+              )}
+              <div className="cf-cart-item-price">
+                ₹{Math.round(price * quantity).toLocaleString('en-IN')}
+              </div>
+            </div>
+            <span className="cf-cart-item-unit-calc">
+              ₹{Math.round(price).toLocaleString('en-IN')} × {quantity}
+            </span>
+          </div>
         </div>
       </div>
     </div>

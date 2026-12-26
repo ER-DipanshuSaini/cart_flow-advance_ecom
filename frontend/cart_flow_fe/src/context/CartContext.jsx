@@ -159,6 +159,7 @@ export function CartProvider({ children }) {
           title: product.title,
           variant: variant || product.category || 'Standard',
           price: product.price,
+          originalPrice: product.originalPrice,
           quantity,
           imageUrl: product.imageUrl,
         },

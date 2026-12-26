@@ -71,6 +71,7 @@ export default function CartPage() {
                   title={item.title}
                   variant={item.variant}
                   price={item.price}
+                  originalPrice={item.originalPrice}
                   quantity={item.quantity}
                   imageUrl={item.imageUrl}
                   onQuantityChange={updateQuantity}
@@ -91,7 +92,6 @@ export default function CartPage() {
             <OrderSummary
               subtotal={cartSubtotal}
               shipping={cartSubtotal >= 1999 ? 0 : 99}
-              tax={cartSubtotal * 0.05}
               discount={couponDiscount}
               appliedCoupon={appliedCoupon}
               onApplyCoupon={applyCoupon}

@@ -184,6 +184,7 @@ export function CartDrawer() {
               title={item.title}
               variant={item.variant}
               price={item.price}
+              originalPrice={item.originalPrice}
               quantity={item.quantity}
               imageUrl={item.imageUrl}
               onQuantityChange={updateQuantity}

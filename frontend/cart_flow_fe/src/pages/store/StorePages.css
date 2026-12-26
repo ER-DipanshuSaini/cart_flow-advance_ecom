@@ -2764,10 +2764,45 @@
   color: var(--cf-text-dim);
 }
 
+.cf-chk-price-col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.cf-chk-price-top {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.cf-chk-mrp {
+  font-size: 0.76rem;
+  color: var(--cf-text-dim);
+  text-decoration: line-through;
+}
+
+.cf-chk-off {
+  font-size: 0.66rem;
+  font-weight: 700;
+  color: var(--cf-accent-success, #059669);
+  background-color: rgba(16, 185, 129, 0.12);
+  padding: 1px 6px;
+  border-radius: 4px;
+}
+
 .cf-chk-price {
-  font-size: 0.88rem;
+  font-size: 0.92rem;
   font-weight: 700;
   color: var(--cf-accent-primary);
+}
+
+.cf-chk-unit-calc {
+  font-size: 0.71rem;
+  color: var(--cf-text-dim);
+  font-weight: 500;
 }
 
 

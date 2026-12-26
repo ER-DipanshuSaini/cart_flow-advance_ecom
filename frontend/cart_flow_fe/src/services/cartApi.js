@@ -53,6 +53,9 @@ export function mapCartItem(item) {
   const hasColor = Boolean(rawColor && rawColor !== 'no-color');
   const variantLabel = hasColor ? `${size} • ${getColorLabel(rawColor)}` : size;
 
+  const price = Number(item.unit_price || 0);
+  const mrp = Number(item.mrp || 0);
+
   return {
     id: item.product_id,
     cartItemId: item.id,
@@ -62,7 +65,8 @@ export function mapCartItem(item) {
     size,
     color: rawColor,
     stockQty: Number(item.stock_qty ?? 0),
-    price: Number(item.unit_price || 0),
+    price,
+    originalPrice: mrp > price ? mrp : undefined,
     quantity: Number(item.quantity || 1),
     imageUrl: item.product_image || '/placeholder-product.svg',
   };

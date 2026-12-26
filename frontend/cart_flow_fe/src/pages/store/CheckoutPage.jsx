@@ -106,8 +106,8 @@ export default function CheckoutPage() {
   const [loading, setLoading] = useState(false);
 
   const shippingFee = cartSubtotal >= 1999 ? 0 : 99;
-  const taxFee = Math.round(cartSubtotal * 0.05);
-  const totalAmount = Math.max(0, cartSubtotal + shippingFee + taxFee - couponDiscount);
+  const taxFee = 0;
+  const totalAmount = Math.max(0, cartSubtotal + shippingFee - couponDiscount);
 
   // 7-Day Estimated Delivery Date
   const estimatedDeliveryDate = useMemo(() => {
@@ -663,7 +663,26 @@ export default function CheckoutPage() {
                       <span className="cf-chk-title">{item.title}</span>
                       <VariantCapsules variant={item.variant} qty={item.quantity} />
                     </div>
-                    <span className="cf-chk-price">₹{Math.round(item.price * item.quantity).toLocaleString('en-IN')}</span>
+                    <div className="cf-chk-price-col">
+                      <div className="cf-chk-price-top">
+                        {item.originalPrice && item.originalPrice > item.price && (
+                          <>
+                            <span className="cf-chk-off">
+                              {Math.round(((item.originalPrice - item.price) / item.originalPrice) * 100)}% OFF
+                            </span>
+                            <span className="cf-chk-mrp">
+                              ₹{Math.round(item.originalPrice * item.quantity).toLocaleString('en-IN')}
+                            </span>
+                          </>
+                        )}
+                        <span className="cf-chk-price">
+                          ₹{Math.round(item.price * item.quantity).toLocaleString('en-IN')}
+                        </span>
+                      </div>
+                      <span className="cf-chk-unit-calc">
+                        ₹{Math.round(item.price).toLocaleString('en-IN')} × {item.quantity}
+                      </span>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -682,15 +701,17 @@ export default function CheckoutPage() {
                     </button>
                   </div>
                 ) : (
-                  <div style={{ display: 'flex', gap: '8px' }}>
+                  <div style={{ display: 'flex', gap: '8px', opacity: 0.65 }}>
                     <input
                       type="text"
                       value={couponInput}
+                      disabled
                       onChange={(e) => setCouponInput(e.target.value)}
-                      placeholder="Coupon code (e.g. CARTFLOW10)"
+                      placeholder="Coupon code (coming soon)"
                       className="cf-checkout-coupon-input"
+                      style={{ cursor: 'not-allowed' }}
                     />
-                    <Button type="button" variant="secondary" size="sm" onClick={handleApplyCoupon}>
+                    <Button type="button" variant="secondary" size="sm" disabled onClick={handleApplyCoupon}>
                       Apply
                     </Button>
                   </div>
@@ -702,6 +723,14 @@ export default function CheckoutPage() {
                   <span>Subtotal</span>
                   <span>₹{Math.round(cartSubtotal).toLocaleString('en-IN')}</span>
                 </div>
+                <div className={`cf-summary-row ${couponDiscount > 0 ? 'is-discount' : ''}`}>
+                  <span>Discount</span>
+                  <span>
+                    {couponDiscount > 0
+                      ? `-₹${Math.round(couponDiscount).toLocaleString('en-IN')}`
+                      : '₹0'}
+                  </span>
+                </div>
                 <div className="cf-summary-row">
                   <span>Shipping</span>
                   <span>
@@ -712,16 +741,6 @@ export default function CheckoutPage() {
                     )}
                   </span>
                 </div>
-                <div className="cf-summary-row">
-                  <span>Estimated Tax (GST 5%)</span>
-                  <span>₹{Math.round(taxFee).toLocaleString('en-IN')}</span>
-                </div>
-                {couponDiscount > 0 && (
-                  <div className="cf-summary-row is-discount">
-                    <span>Coupon Discount</span>
-                    <span>-₹{Math.round(couponDiscount).toLocaleString('en-IN')}</span>
-                  </div>
-                )}
                 <div className="cf-summary-divider" />
                 <div className="cf-summary-row is-total">
                   <span>Total Amount</span>

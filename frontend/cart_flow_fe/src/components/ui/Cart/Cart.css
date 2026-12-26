@@ -101,10 +101,44 @@
   color: var(--cf-text-main);
 }
 
+.cf-cart-item-price-col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.cf-cart-item-price-top {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.cf-cart-item-mrp {
+  font-size: 0.78rem;
+  color: var(--cf-text-dim);
+  text-decoration: line-through;
+}
+
+.cf-cart-item-off {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--cf-accent-success, #059669);
+  background-color: rgba(16, 185, 129, 0.12);
+  padding: 1px 6px;
+  border-radius: 4px;
+}
+
 .cf-cart-item-price {
-  font-size: 0.95rem;
+  font-size: 0.96rem;
   font-weight: 700;
   color: var(--cf-accent-primary);
+}
+
+.cf-cart-item-unit-calc {
+  font-size: 0.72rem;
+  color: var(--cf-text-dim);
+  font-weight: 500;
 }
 
 /* Order Summary */
