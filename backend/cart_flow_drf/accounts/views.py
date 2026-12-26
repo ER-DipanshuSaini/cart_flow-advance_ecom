@@ -24,6 +24,7 @@ from .serializers import (
 )
 from .services import (
     ServiceError,
+    get_admin_sidebar_counts,
     get_customer_dashboard_counts,
     is_protected_super_admin,
     issue_jwt_tokens,
@@ -233,6 +234,16 @@ class CustomerDashboardCountsView(APIView):
         return api_success(
             data=get_customer_dashboard_counts(request.user),
             message="Dashboard counts fetched.",
+        )
+
+
+class AdminSidebarCountsView(APIView):
+    permission_classes = [IsActiveAdminUser]
+
+    def get(self, request):
+        return api_success(
+            data=get_admin_sidebar_counts(),
+            message="Admin sidebar counts fetched.",
         )
 
 

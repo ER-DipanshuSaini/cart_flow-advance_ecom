@@ -19,8 +19,7 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { ThemeToggle, Button, ToastContainer } from '../../components/ui';
 import { useToasts } from '../../hooks/useToasts';
-import { getAdminOrdersAnalyticsApi } from '../../services/ordersApi';
-import { getAdminTicketCountsApi } from '../../services/supportApi';
+import { getAdminSidebarCountsApi } from '../../services/accountsApi';
 import './AdminConsole.css';
 
 export default function AdminLayout() {
@@ -43,22 +42,14 @@ export default function AdminLayout() {
   useEffect(() => {
     if (!adminUser?.id) return;
     let cancelled = false;
-    Promise.allSettled([
-      getAdminOrdersAnalyticsApi('All'),
-      getAdminTicketCountsApi(),
-    ]).then(([ordersRes, ticketsRes]) => {
-      if (cancelled) return;
-      if (ordersRes.status === 'fulfilled') {
-        const k = ordersRes.value?.data?.kpis || {};
-        setPendingOrdersCount(Number(k.pending_count || 0));
-      }
-      if (ticketsRes.status === 'fulfilled') {
-        const t = ticketsRes.value?.data || {};
-        setOpenTicketsCount(
-          Number(t.open_count || 0) + Number(t.in_progress_count || 0)
-        );
-      }
-    });
+    getAdminSidebarCountsApi()
+      .then((res) => {
+        if (cancelled) return;
+        const d = res?.data || {};
+        setPendingOrdersCount(Number(d.pending_orders_count || 0));
+        setOpenTicketsCount(Number(d.open_tickets_count || 0));
+      })
+      .catch(() => {});
     return () => {
       cancelled = true;
     };

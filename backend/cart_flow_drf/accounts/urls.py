@@ -4,6 +4,7 @@ from rest_framework.routers import DefaultRouter
 from .views import (
     AdminCustomerViewSet,
     AdminLoginView,
+    AdminSidebarCountsView,
     AdminUserViewSet,
     ChangePasswordView,
     CustomerAddressViewSet,
@@ -37,5 +38,6 @@ urlpatterns = [
     path("auth/me/", MeProfileView.as_view(), name="auth-me"),
     path("auth/change-password/", ChangePasswordView.as_view(), name="change-password"),
     path("dashboard/counts/", CustomerDashboardCountsView.as_view(), name="customer-dashboard-counts"),
+    path("admin/sidebar/counts/", AdminSidebarCountsView.as_view(), name="admin-sidebar-counts"),
     path("", include(router.urls)),
 ]

@@ -302,3 +302,21 @@ def get_customer_dashboard_counts(user):
         "addresses_count": CustomerAddress.objects.filter(user=user).count(),
         "tickets_count": SupportTicket.objects.filter(user=user).count(),
     }
+
+
+def get_admin_sidebar_counts():
+    """Return lightweight badge counts for the admin console sidebar."""
+    from orders.models import Order
+    from support.models import SupportTicket
+
+    return {
+        "pending_orders_count": Order.objects.filter(
+            status__in=[Order.Status.CONFIRMED, Order.Status.PACKAGE]
+        ).count(),
+        "open_tickets_count": SupportTicket.objects.filter(
+            status__in=[
+                SupportTicket.Status.OPEN,
+                SupportTicket.Status.IN_PROGRESS,
+            ]
+        ).count(),
+    }

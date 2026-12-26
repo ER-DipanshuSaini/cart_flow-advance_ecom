@@ -137,6 +137,13 @@ export function getCustomerDashboardCountsApi() {
   });
 }
 
+export function getAdminSidebarCountsApi() {
+  return apiRequest('/admin/sidebar/counts/', {
+    method: 'GET',
+    authScope: 'admin',
+  });
+}
+
 export function listAdminUsersApi(params = {}) {
   const qs = new URLSearchParams(params).toString();
   return apiRequest(`/admin/users/${qs ? `?${qs}` : ''}`, {
