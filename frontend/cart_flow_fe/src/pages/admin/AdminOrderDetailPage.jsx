@@ -99,26 +99,67 @@ export default function AdminOrderDetailPage() {
     fetchOrder();
   }, [id]);
 
+  const renderCardLoader = (minHeight = '140px') => (
+    <div
+      style={{
+        minHeight,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+    >
+      <WaveLoader size="md" variant="primary" />
+    </div>
+  );
+
   if (loadingOrder) {
     return (
       <div className="cf-admin-content-inner">
-        <Card>
-          <Card.Body
-            style={{
-              padding: '3rem 1.5rem',
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              gap: '0.85rem',
-              color: 'var(--cf-text-muted)',
-            }}
-          >
-            <WaveLoader size="md" variant="primary" />
-            <span style={{ fontSize: '0.86rem', fontWeight: 500 }}>
-              Loading order details...
-            </span>
-          </Card.Body>
-        </Card>
+        <div className="cf-shopify-topbar">
+          <div className="cf-shopify-topbar-left">
+            <button
+              type="button"
+              className="cf-admin-back-chevron-btn"
+              onClick={() => navigate('/admin/orders')}
+              title="Back to Orders"
+              aria-label="Back to Orders"
+            >
+              <ChevronLeft size={18} />
+            </button>
+            <div className="cf-shopify-title-block">
+              <div className="cf-shopify-title-row">
+                <h1 className="cf-shopify-page-title">Order Details</h1>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="cf-shopify-workspace-grid">
+          <div className="cf-shopify-main-col">
+            <Card className="cf-admin-order-unified-card">
+              <Card.Header title="Order Items & Payment" />
+              <Card.Body>{renderCardLoader('240px')}</Card.Body>
+            </Card>
+            <Card>
+              <Card.Header
+                title="Timeline"
+                subtitle="Only you and other staff can see internal comments"
+              />
+              <Card.Body>{renderCardLoader('120px')}</Card.Body>
+            </Card>
+          </div>
+
+          <div className="cf-shopify-side-col">
+            <Card>
+              <Card.Header title="Logistics" />
+              <Card.Body>{renderCardLoader('180px')}</Card.Body>
+            </Card>
+            <Card>
+              <Card.Header title="Customer & Addresses" />
+              <Card.Body>{renderCardLoader('200px')}</Card.Body>
+            </Card>
+          </div>
+        </div>
       </div>
     );
   }
