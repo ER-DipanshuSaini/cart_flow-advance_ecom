@@ -72,6 +72,7 @@ export default function CustomerDashboard() {
   // Shared persisted customer states via reusable hook
   const [orders, setOrders] = useLocalStorageState('cf_customer_orders', DEFAULT_SAMPLE_ORDERS);
   const [wishlistItems, setWishlistItems] = useState([]);
+  const [wishlistLoaded, setWishlistLoaded] = useState(false);
   const [reviews, setReviews] = useLocalStorageState('cf_product_reviews', []);
   const [complaints, setComplaints] = useLocalStorageState('cf_customer_complaints', DEFAULT_SAMPLE_COMPLAINTS);
   const [addresses, setAddresses] = useState([]);
@@ -119,10 +120,12 @@ export default function CustomerDashboard() {
   useEffect(() => {
     if (!customer?.id) {
       setWishlistItems([]);
+      setWishlistLoaded(false);
       return;
     }
+    if (activeTab !== 'wishlist') return;
     let cancelled = false;
-    listWishlistApi({ page_size: 10 })
+    listWishlistApi({ page_size: 100 })
       .then((res) => {
         if (cancelled) return;
         const rows = Array.isArray(res?.data) ? res.data : [];
@@ -130,6 +133,7 @@ export default function CustomerDashboard() {
           .map((row) => mapStorefrontProduct(row.product))
           .filter(Boolean);
         setWishlistItems(mapped);
+        setWishlistLoaded(true);
       })
       .catch(() => {
         if (!cancelled) setWishlistItems([]);
@@ -137,7 +141,7 @@ export default function CustomerDashboard() {
     return () => {
       cancelled = true;
     };
-  }, [customer?.id]);
+  }, [customer?.id, activeTab]);
 
   // Seed defaults cleanly if localStorage held empty array for orders/complaints on initial demo visit
   useEffect(() => {
@@ -519,7 +523,7 @@ export default function CustomerDashboard() {
 
   const sidebarItems = [
     { id: 'orders', label: 'My Orders', icon: Package, count: orders.length },
-    { id: 'wishlist', label: 'Wishlist', icon: Heart, count: wishlistItems.length },
+    { id: 'wishlist', label: 'Wishlist', icon: Heart, ...(wishlistLoaded ? { count: wishlistItems.length } : {}) },
     { id: 'tickets', label: 'Raised Tickets', icon: Ticket, count: complaints.length },
     { id: 'profile', label: 'Profile Details', icon: User },
     { id: 'addresses', label: 'Saved Addresses', icon: MapPin, ...(addressesLoaded ? { count: addresses.length } : {}) },
