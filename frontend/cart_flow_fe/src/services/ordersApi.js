@@ -1,11 +1,12 @@
 import { apiRequest } from './api';
 
-export function placeOrderApi({ addressId, paymentMethod }) {
+export function placeOrderApi({ addressId, paymentMethod, paymentGateway }) {
   return apiRequest('/orders/checkout/', {
     method: 'POST',
     body: {
       address_id: addressId,
       payment_method: paymentMethod,
+      ...(paymentGateway ? { payment_gateway: paymentGateway } : {}),
     },
     authScope: 'customer',
   });

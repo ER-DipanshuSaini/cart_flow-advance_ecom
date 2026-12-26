@@ -1,4 +1,5 @@
 from decimal import Decimal
+import uuid
 
 from django.db import transaction
 from rest_framework import serializers
@@ -9,7 +10,7 @@ from cart.models import CartItem
 from catalog.models import ProductVariant
 from config.store_config import SHIPPING_FEE
 
-from .models import Order, OrderItem, OrderTimelineEvent
+from .models import Order, OrderItem, OrderPayment, OrderTimelineEvent
 
 
 class OrderItemSerializer(serializers.ModelSerializer):
@@ -47,6 +48,21 @@ class OrderTimelineEventSerializer(serializers.ModelSerializer):
     class Meta:
         model = OrderTimelineEvent
         fields = ["id", "title", "description", "created_at"]
+
+
+class OrderPaymentSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = OrderPayment
+        fields = [
+            "id",
+            "gateway",
+            "transaction_id",
+            "amount",
+            "currency",
+            "method_label",
+            "status",
+            "created_at",
+        ]
 
 
 class OrderListSerializer(serializers.ModelSerializer):
@@ -90,14 +106,22 @@ class OrderDetailSerializer(OrderListSerializer):
     address = CustomerAddressSerializer(read_only=True)
     items = OrderItemSerializer(many=True, read_only=True)
     timeline = OrderTimelineEventSerializer(many=True, read_only=True)
+    payment = serializers.SerializerMethodField()
 
     class Meta(OrderListSerializer.Meta):
         fields = OrderListSerializer.Meta.fields + [
             "address",
             "items",
             "timeline",
+            "payment",
             "updated_at",
         ]
+
+    def get_payment(self, obj):
+        latest = obj.payments.first()
+        if not latest:
+            return None
+        return OrderPaymentSerializer(latest).data
 
 
 class CheckoutSerializer(serializers.Serializer):
@@ -106,6 +130,11 @@ class CheckoutSerializer(serializers.Serializer):
         choices=Order.PaymentMethod.choices,
         default=Order.PaymentMethod.ONLINE,
     )
+    payment_gateway = serializers.ChoiceField(
+        choices=OrderPayment.Gateway.choices,
+        required=False,
+    )
+    transaction_id = serializers.CharField(max_length=80, required=False, allow_blank=True)
 
     def validate_address_id(self, value):
         user = self.context["request"].user
@@ -181,10 +210,49 @@ class CheckoutSerializer(serializers.Serializer):
             oi.order = order
         OrderItem.objects.bulk_create(order_items_to_create)
 
+        gateway = (
+            OrderPayment.Gateway.COD
+            if payment_method == Order.PaymentMethod.COD
+            else validated_data.get("payment_gateway") or OrderPayment.Gateway.RAZORPAY
+        )
+        raw_tx = (validated_data.get("transaction_id") or "").strip()
+        if raw_tx:
+            tx_id = raw_tx
+        elif gateway == OrderPayment.Gateway.COD:
+            tx_id = f"COD-{order.order_number}"
+        elif gateway == OrderPayment.Gateway.CASHFREE:
+            tx_id = f"cf_pay_{uuid.uuid4().hex[:12]}"
+        else:
+            tx_id = f"pay_rzp_{uuid.uuid4().hex[:12]}"
+
+        method_labels = {
+            OrderPayment.Gateway.COD: "Cash / UPI at Doorstep",
+            OrderPayment.Gateway.RAZORPAY: "UPI / Card / NetBanking",
+            OrderPayment.Gateway.CASHFREE: "UPI / Card / Pay Later",
+        }
+        OrderPayment.objects.create(
+            order=order,
+            gateway=gateway,
+            transaction_id=tx_id,
+            amount=total,
+            currency="INR",
+            method_label=method_labels.get(gateway, "Online Payment"),
+            status=(
+                OrderPayment.Status.PENDING
+                if payment_method == Order.PaymentMethod.COD
+                else OrderPayment.Status.CAPTURED
+            ),
+            gateway_response={
+                "gateway": gateway,
+                "transaction_id": tx_id,
+                "payment_method": payment_method,
+            },
+        )
+
         OrderTimelineEvent.objects.create(
             order=order,
             title="Order Confirmed",
-            description=f"Order created via {payment_method} checkout.",
+            description=f"Order created via {gateway} ({payment_method}) checkout.",
         )
 
         cart_qs.delete()

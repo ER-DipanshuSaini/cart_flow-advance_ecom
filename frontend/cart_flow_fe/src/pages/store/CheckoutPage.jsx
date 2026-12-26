@@ -277,36 +277,36 @@ export default function CheckoutPage() {
       }
 
       const backendPaymentMethod = paymentMethod === 'cod' ? 'COD' : 'Online';
+      const backendGateway =
+        paymentMethod === 'cod'
+          ? 'COD'
+          : paymentMethod === 'razorpay'
+            ? 'Razorpay'
+            : 'Cashfree';
       const res = await placeOrderApi({
         addressId: resolvedAddressId,
         paymentMethod: backendPaymentMethod,
+        paymentGateway: backendGateway,
       });
       const order = res?.data || {};
       const orderId = order.order_number || `CF-${order.id}`;
+      const paymentRecord = order.payment || {};
 
       const gatewayMeta = {
-        cod: {
-          gateway: 'Cash on Delivery (COD)',
-          transactionId: `COD-${orderId}`,
-          method: 'Cash / UPI at Doorstep',
-          paymentState: 'Pay on Delivery',
-          status: 'SUCCESS',
-        },
-        razorpay: {
-          gateway: 'Razorpay',
-          transactionId: `pay_Rzp_${orderId}`,
-          method: 'UPI / Card / NetBanking',
-          paymentState: 'Captured',
-          status: 'SUCCESS',
-        },
-        cashfree: {
-          gateway: 'Cashfree',
-          transactionId: `cf_pay_${orderId}`,
-          method: 'UPI / Card / Pay Later',
-          paymentState: 'Success',
-          status: 'SUCCESS',
-        },
-      }[paymentMethod];
+        gateway:
+          paymentRecord.gateway === 'COD'
+            ? 'Cash on Delivery (COD)'
+            : paymentRecord.gateway || backendGateway,
+        transactionId: paymentRecord.transaction_id || `TXN-${orderId}`,
+        method:
+          paymentRecord.method_label ||
+          (paymentMethod === 'cod' ? 'Cash / UPI at Doorstep' : 'UPI / Card / NetBanking'),
+        paymentState:
+          paymentRecord.status === 'Captured'
+            ? 'Captured'
+            : paymentRecord.status || (paymentMethod === 'cod' ? 'Pay on Delivery' : 'Paid'),
+        status: 'SUCCESS',
+      };
 
       const orderItems = Array.isArray(order.items) && order.items.length > 0
         ? order.items.map((item) => ({

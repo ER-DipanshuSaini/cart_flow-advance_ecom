@@ -12,7 +12,7 @@ from accounts.models import User
 from accounts.permissions import IsActiveAdminUser, IsActiveCustomer, require_admin_roles
 from config.responses import api_error, api_success
 
-from .models import Order, OrderTimelineEvent
+from .models import Order, OrderPayment, OrderTimelineEvent
 from .serializers import (
     AdminOrderUpdateSerializer,
     CheckoutSerializer,
@@ -35,7 +35,7 @@ class CustomerOrderViewSet(viewsets.ReadOnlyModelViewSet):
         return (
             Order.objects.filter(user=self.request.user)
             .select_related("user", "address")
-            .prefetch_related("items", "timeline")
+            .prefetch_related("items", "timeline", "payments")
         )
 
     @action(detail=False, methods=["post"])
@@ -67,6 +67,9 @@ class CustomerOrderViewSet(viewsets.ReadOnlyModelViewSet):
         order.status = Order.Status.CANCELLED
         if order.payment_status == Order.PaymentStatus.PAID:
             order.payment_status = Order.PaymentStatus.REFUNDED
+            order.payments.filter(status=OrderPayment.Status.CAPTURED).update(
+                status=OrderPayment.Status.REFUNDED
+            )
         order.save(update_fields=["status", "payment_status", "updated_at"])
 
         reason = str(request.data.get("reason", "")).strip() or "Cancelled by customer."
@@ -93,7 +96,9 @@ class AdminOrderViewSet(viewsets.ModelViewSet):
         return OrderListSerializer
 
     def get_queryset(self):
-        qs = Order.objects.select_related("user", "address").prefetch_related("items", "timeline")
+        qs = Order.objects.select_related("user", "address").prefetch_related(
+            "items", "timeline", "payments"
+        )
         order_status = self.request.query_params.get("status")
         payment_status = self.request.query_params.get("payment_status")
         search = self.request.query_params.get("search", "").strip()
